@@ -105,13 +105,7 @@ export function registerDatabase(server: McpServer, ctx: ToolContext) {
         const info = await ctx.courses.siteInfo();
         const db = openDatabase(accountPath(ctx.config.moodleUrl, info.userid));
         try {
-          const data = await syncDatabase(
-            db,
-            ctx.client,
-            info,
-            args,
-            ctx.now?.(),
-          );
+          const data = await syncDatabase(db, ctx.client, info, args, ctx.now?.());
           const changes = data.resultados.reduce((n, r) => n + r.changes, 0);
           const warnings = data.resultados
             .filter((r) => r.status !== 'success')
