@@ -112,6 +112,13 @@ npm run test:live   # optional: checks the token against the real Moodle (read-o
 
 On Windows, if your workspace syncs to OneDrive, skip the copy step and run `npm run get-token -- --local` to store the token in `%LOCALAPPDATA%/moodle-isep-mcp/.env`. The server and live tests prefer an existing project `.env` and otherwise use this local file.
 
+### Formatting before commits
+
+After `npm ci`, run `npm run hooks:install` once per clone to enable the
+pre-commit hook. This sets the local Git hooks directory to `.githooks`.
+Prettier formats staged files automatically. Changes left out of the commit
+stay unstaged. If formatting fails, fix the reported error and retry the commit.
+
 ### Configuration
 
 | Variable                | Required | Default        | Description                           |

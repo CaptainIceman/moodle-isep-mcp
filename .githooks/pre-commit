@@ -1,0 +1,15 @@
+#!/bin/sh
+set -eu
+
+# GUI clients may start Git without Node on PATH.
+if ! command -v node >/dev/null 2>&1; then
+  node_dir=$(git config --local --get hooks.nodeDir || true)
+  if [ -z "$node_dir" ] || [ ! -d "$node_dir" ]; then
+    echo "Node.js unavailable. Run npm run hooks:install from a Node.js shell." >&2
+    exit 1
+  fi
+  PATH="$(cd "$node_dir" && pwd):$PATH"
+  export PATH
+fi
+
+exec node node_modules/lint-staged/bin/lint-staged.js --config package.json
