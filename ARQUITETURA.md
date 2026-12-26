@@ -4,7 +4,7 @@ Este documento explica, em linguagem simples, como o projeto está organizado, p
 
 ## 1. A ideia em duas frases
 
-O Claude não consegue entrar no Moodle sozinho. Este projeto é um pequeno programa que corre no meu computador, fala com o Moodle do ISEP pela API oficial e oferece ao Claude oito "ferramentas" para consultar cadeiras, prazos, materiais e fóruns e para descarregar ficheiros.
+O Claude não consegue entrar no Moodle sozinho. Este projeto é um pequeno programa que corre no meu computador, fala com o Moodle do ISEP pela API oficial e oferece ao Claude onze "ferramentas" para consultar cadeiras, prazos, materiais e fóruns e para descarregar ficheiros.
 
 ## 2. O que é o MCP
 
@@ -46,7 +46,7 @@ Lê as variáveis `MOODLE_*` e valida-as com `zod`: o URL tem de ser `https`, o 
 
 É a única peça que fala com o Moodle. Faz cinco coisas:
 
-1. **Allowlist:** só aceita oito funções da API, todas de leitura. Qualquer outra lança um erro **antes** de o pedido sair. É isto que garante, no código, que o servidor é só de leitura.
+1. **Allowlist:** só aceita doze funções da API, todas de leitura. Qualquer outra lança um erro **antes** de o pedido sair. É isto que garante, no código, que o servidor é só de leitura.
 2. **Token fora dos URLs:** os pedidos são `POST` com o token no corpo. Nos downloads, o token só é acrescentado a URLs do próprio Moodle, no caminho `/webservice/pluginfile.php/`.
 3. **Erros com HTTP 200:** o Moodle responde a erros com sucesso HTTP e um corpo `{exception, errorcode, message}`. O cliente procura esse formato em todas as respostas e converte-o em erros tipados (`invalidtoken` → `TokenInvalidError`).
 4. **Novas tentativas com critério:** até 2 tentativas com espera exponencial (500 ms, 1 s), só para falhas de rede, timeouts e HTTP 5xx. Um erro do Moodle nunca é repetido, porque repetir não o resolve.
@@ -67,7 +67,8 @@ Guarda em memória, durante 5 minutos, a informação do site, a lista de cadeir
 ### `src/moodle/courses.ts`, `deadlines.ts`, `materials.ts`: a lógica
 
 - **`courses.ts`** transforma o que eu escrevo ("arqcp", "física", "102") numa cadeira. Tenta por ordem: id exato, nome exato, nome curto sem o código (`ARQCP(85515)` → `arqcp`) e, por fim, parte do nome, sem distinguir maiúsculas nem acentos. Se encontrar várias, devolve um erro com a lista. Se não encontrar nenhuma, sugere as mais parecidas (distância de Levenshtein).
-- **`deadlines.ts`** junta as datas de entrega (e a data limite, se for diferente) com os eventos do calendário. Remove um evento quando ele corresponde a uma entrega que já tenho (mesmo `instance` e `modulename = assign`). O calendário devolve no máximo 50 eventos de cada vez, por isso faço paginação.
+- **`academic.ts`** verifica as funções autorizadas para o token e consulta entregas, notas publicadas e tentativas de questionários. O atraso é independente do estado da entrega. Os filtros de `prazos` mantêm os estados desconhecidos com um aviso.
+- **`deadlines.ts`** junta as datas de entrega (e a data limite, se for diferente) com os eventos do calendário. Remove um evento quando ele corresponde a uma entrega que já tenho (mesma cadeira, trabalho, tipo de evento e data). O calendário devolve no máximo 50 eventos de cada vez, por isso faço paginação.
 - **`materials.ts`** transforma a resposta de `core_course_get_contents` em secções → módulos → ficheiros e esconde o que não é visível para mim.
 
 - **`forums.ts`** lê fóruns, discussões e mensagens. As discussões vêm ordenadas pela última mensagem, mas as discussões afixadas (_pinned_) aparecem sempre primeiro, mesmo que sejam antigas. Por isso a paginação salta as afixadas antigas e só para na primeira discussão antiga que não esteja afixada.
@@ -117,7 +118,7 @@ Um bug real que só o teste ao vivo apanhou: um material `.json` chega com `cont
 A API é oficial, devolve JSON estável e tipado e usa o mesmo token da app móvel do Moodle. Scraping depende do HTML, que muda com temas e versões, e obrigaria a guardar a sessão do browser. O preço é ficar limitada às funções que o serviço `moodle_mobile_app` disponibiliza, e por isso confirmei-as todas antes de começar.
 
 **2. Como garantes que o servidor é mesmo só de leitura?**
-No código, não só na documentação. O `MoodleClient` tem uma allowlist com oito funções de leitura, e qualquer outra lança `FunctionNotAllowedError` antes de o pedido sair. Há um teste que falha se a lista mudar e outro que confirma que funções como `mod_assign_save_submission` ou `mod_forum_add_discussion_post` são rejeitadas sem nenhum pedido de rede. Também deixei de fora `mod_forum_view_forum`: não escreve conteúdo, mas regista no Moodle que eu vi o fórum, e isso já é agir em meu nome. A única escrita é no disco local, na pasta de sincronização.
+No código, não só na documentação. O `MoodleClient` tem uma allowlist com doze funções de leitura, e qualquer outra lança `FunctionNotAllowedError` antes de o pedido sair. Há um teste que falha se a lista mudar e outro que confirma que funções como `mod_assign_save_submission` ou `mod_forum_add_discussion_post` são rejeitadas sem nenhum pedido de rede. Também deixei de fora `mod_forum_view_forum`: não escreve conteúdo, mas regista no Moodle que eu vi o fórum, e isso já é agir em meu nome. A única escrita é no disco local, na pasta de sincronização.
 
 **3. Como proteges o token?**
 Trato-o como uma password. Nunca vai num URL da API (vai no corpo do `POST`) e só é acrescentado aos URLs de download do próprio Moodle. A função `redact()` é aplicada centralmente no logger, nos erros e nas respostas. O `.env` está no `.gitignore` com permissões `600`, e a CI corre o gitleaks sobre todo o histórico. Também verifiquei que o token real não aparece no repositório nem no histórico.
@@ -141,4 +142,4 @@ O caso de uso é uma pessoa no próprio computador. Com stdio não abro nenhuma 
 Com fixtures inventadas e um `fetch` simulado nos testes unitários, e com um "Moodle falso" em memória nos testes de integração, que servem tanto a API como os downloads. Os testes de integração usam o SDK oficial do MCP com um transporte em memória, por isso exercitam o protocolo verdadeiro. O teste ao vivo é opcional, só faz leituras e nunca corre na CI.
 
 **10. O que mudarias ou acrescentarias numa versão 2?**
-Pesquisa semântica (RAG) sobre a pasta sincronizada, para perguntas como "onde é que os slides explicam a pilha em RISC-V?". O estado das entregas em `prazos`, depois de confirmar que `mod_assign_get_submission_status` está disponível e de a acrescentar à allowlist. E sincronização agendada com notificação de ficheiros novos. Também reveria o limite de 2 pedidos/s com dados reais de utilização, porque a primeira sincronização completa é lenta.
+Pesquisa semântica (RAG) sobre a pasta sincronizada, para perguntas como "onde é que os slides explicam a pilha em RISC-V?". E sincronização agendada com notificação de ficheiros novos. Também reveria o limite de 2 pedidos/s com dados reais de utilização, porque a primeira sincronização completa é lenta.

@@ -10,18 +10,30 @@ A local, **read-only** [Model Context Protocol](https://modelcontextprotocol.io)
 
 ## What it does
 
-| Tool                    | What you can ask                                   | Moodle functions                                                            |
-| ----------------------- | -------------------------------------------------- | --------------------------------------------------------------------------- |
-| `listar_cadeiras`       | "Which courses am I enrolled in?"                  | `core_webservice_get_site_info`, `core_enrol_get_users_courses`             |
-| `prazos`                | "What do I have to hand in this week?"             | `mod_assign_get_assignments`, `core_calendar_get_action_events_by_timesort` |
-| `listar_materiais`      | "What slides are there in ARQCP?"                  | `core_course_get_contents`                                                  |
-| `ficheiros_recentes`    | "Were new materials published in the last 7 days?" | `core_course_get_contents` (all courses, cached)                            |
-| `sincronizar_ficheiros` | "Download the new ARQCP materials."                | `core_course_get_contents` + file downloads                                 |
-| `listar_foruns`         | "Which forums does ESINF have?"                    | `mod_forum_get_forums_by_courses`                                           |
-| `discussoes_recentes`   | "Did any teacher post an announcement this week?"  | `mod_forum_get_forum_discussions`                                           |
-| `ler_discussao`         | "What was said in that thread?"                    | `mod_forum_get_discussion_posts`                                            |
+| Tool                       | What you can ask                                   | Moodle functions                                                             |
+| -------------------------- | -------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `listar_cadeiras`          | "Which courses am I enrolled in?"                  | `core_webservice_get_site_info`, `core_enrol_get_users_courses`              |
+| `prazos`                   | "What do I have to hand in this week?"             | `mod_assign_get_assignments`, `core_calendar_get_action_events_by_timesort`  |
+| `listar_materiais`         | "What slides are there in ARQCP?"                  | `core_course_get_contents`                                                   |
+| `ficheiros_recentes`       | "Were new materials published in the last 7 days?" | `core_course_get_contents` (all courses, cached)                             |
+| `sincronizar_ficheiros`    | "Download the new ARQCP materials."                | `core_course_get_contents` + file downloads                                  |
+| `listar_foruns`            | "Which forums does ESINF have?"                    | `mod_forum_get_forums_by_courses`                                            |
+| `discussoes_recentes`      | "Did any teacher post an announcement this week?"  | `mod_forum_get_forum_discussions`                                            |
+| `ler_discussao`            | "What was said in that thread?"                    | `mod_forum_get_discussion_posts`                                             |
+| `estado_entregas`          | "Which assignments are still drafts?"              | `mod_assign_get_assignments`, `mod_assign_get_submission_status`             |
+| `notas`                    | "Which grades have been published for ARQCP?"      | `gradereport_user_get_grade_items`, `gradereport_overview_get_course_grades` |
+| `tentativas_questionarios` | "Which quizzes have I attempted in ESINF?"         | `core_course_get_contents`, `mod_quiz_get_user_attempts`                     |
 
 Dates are shown in `Europe/Lisbon`, with plain-language countdowns ("amanhã às 23:59", "em 3 dias"). Every tool returns a short text answer plus the same data as `structuredContent`.
+
+### Submissions, grades and quizzes
+
+Optional services are checked against the functions advertised for the current token. The server never submits work or starts a quiz.
+
+- `estado_entregas` accepts an optional `cadeira`. The submission state is independent of lateness. Submitted work uses the last submission modification time, pending work uses the query time, and missing evidence gives a null lateness flag.
+- For `prazos`, set `filtro` to `pendentes` (upcoming work including drafts) or `atrasados` (outstanding work due in the past `dias` days). Explicit periods override the rolling window. These filters only cover assignments and retain unknown states with a warning. Checking extensions may require a request per assignment. Unfiltered calls skip these requests.
+- `notas` without arguments requests the course overview. Supply `cadeira` for individual assessments. Only display grades supplied by Moodle are used. Missing or hidden grades are unavailable. No averages or passing marks are inferred.
+- `tentativas_questionarios` requires `cadeira` and accepts a returned `questionario_id`. A null attempt list means unavailable, while an empty list means no attempts were returned.
 
 ### Deadline windows and pagination
 
@@ -36,7 +48,7 @@ flowchart LR
     C["Claude Code / Claude Desktop"] -- "MCP over stdio" --> T
 
     subgraph S["moodle-isep-mcp (local process)"]
-        T["Tools<br/>listar_cadeiras · prazos · listar_materiais<br/>ficheiros_recentes · sincronizar_ficheiros<br/>listar_foruns · discussoes_recentes · ler_discussao"]
+        T["Tools<br/>listar_cadeiras · prazos · listar_materiais<br/>ficheiros_recentes · sincronizar_ficheiros<br/>listar_foruns · discussoes_recentes · ler_discussao<br/>estado_entregas · notas · tentativas_questionarios"]
         T --> SV["CourseService · MaterialsService · ForumService<br/>(TTL cache)"]
         T --> SY["Sync engine<br/>manifest · safe paths · atomic writes"]
         SV --> MC
@@ -79,6 +91,8 @@ npm run test:live   # optional: checks the token against the real Moodle (read-o
 ```
 
 `npm run get-token` uses the **student number** as username (the institutional email returns `invalidlogin`). The password is read without echo, sent once to `/login/token.php` and never stored. Only `token` is written to `.env` (mode `600`); `privatetoken` is discarded.
+
+On Windows, if your workspace syncs to OneDrive, skip the copy step and run `npm run get-token -- --local` to store the token in `%LOCALAPPDATA%/moodle-isep-mcp/.env`. The server and live tests prefer an existing project `.env` and otherwise use this local file.
 
 ### Configuration
 
@@ -134,7 +148,7 @@ Add to `~/Library/Application Support/Claude/claude_desktop_config.json` (macOS)
 
 The server acts with the student's identity, so security is a functional requirement.
 
-- **Read-only, enforced in code.** `MoodleClient` accepts only eight read-only `wsfunction`s; anything else throws before a request is made, and a test fails if the list changes. `tool_mobile_get_autologin_key`, every forum write function and `mod_forum_view_*` (which would log views on the user's behalf) are deliberately excluded.
+- **Read-only, enforced in code.** `MoodleClient` accepts only twelve read-only `wsfunction`s; anything else throws before a request is made, and a test fails if the list changes. `tool_mobile_get_autologin_key`, every forum write function and `mod_forum_view_*` (which would log views on the user's behalf) are deliberately excluded.
 - **The token never leaks.** It travels in the POST body (not the URL), is only appended to `pluginfile.php` URLs on the configured host, and `redact()` masks it — and any `token=`/`wstoken=`/`privatetoken=` parameter — in every log line, error and tool output.
 - **stdout is sacred.** With stdio, stdout is the MCP channel; all logging goes to stderr, and ESLint forbids `console.log`.
 - **Untrusted names.** Course, section and file names are sanitised (`..`, separators, control characters, characters invalid on macOS/Windows, reserved Windows names, length limits) and every final path is checked to stay inside `MOODLE_DOWNLOAD_DIR`.
@@ -153,19 +167,18 @@ Integration tests start the real MCP server and talk to it through an in-memory 
 
 ## Known limitations
 
-- `prazos` cannot tell whether an assignment was already submitted (`mod_assign_get_submission_status` is not on the allowlist yet).
+- Submission status, grade reports and quiz attempts depend on token and course permissions.
 - Calendar data comes from _action events_ (things you must do: submit, attempt a quiz). Plain course events with no action, such as an exam date typed into the calendar, are not listed.
 - Forum attachments are listed by name but not downloaded. The unread count is only meaningful if forum read-tracking is enabled in the user's Moodle preferences.
 - Only `resource` and `folder` modules are downloaded; `url` modules are listed but not fetched; pages, labels, quizzes and other module types are ignored.
 - The first full sync of every course can take several minutes (rate-limited to protect the ISEP server); progress notifications are sent when the client supports them.
 - Local deletions are never propagated, and files removed on Moodle are kept locally (by design).
 - Token lifetime is controlled by the Moodle site; when it expires, tools tell you to run `npm run get-token` again.
-- No scheduled sync, no grades and no writing to Moodle (including forums).
+- No scheduled sync, no writing to Moodle (including forums).
 
 ## Roadmap
 
 - Semantic search (RAG) over the synced folder: _"where do the slides explain the RISC-V stack?"_
-- Submission status in `prazos`, once `mod_assign_get_submission_status` is confirmed available and added to the allowlist.
 - Scheduled sync (e.g. hourly) with a notification for new files.
 
 ## How this was built

@@ -1,3 +1,4 @@
+import { registerAcademic } from './tools/academic.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { Config } from './config.js';
 import { MoodleClient } from './moodle/client.js';
@@ -46,5 +47,6 @@ export function createServer(ctx: ToolContext): McpServer {
   registerListarForuns(server, ctx);
   registerDiscussoesRecentes(server, ctx);
   registerLerDiscussao(server, ctx);
+  registerAcademic(server, ctx);
   return server;
 }

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { envPath as findEnv } from './util/envPath.js';
 import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,8 +14,7 @@ import { redactError } from './util/redact.js';
  * Never write to stdout here (no console.log); use `logger`, which writes to stderr.
  */
 
-// Load .env from the project root, regardless of the cwd Claude starts us in.
-const envPath = resolve(dirname(fileURLToPath(import.meta.url)), '..', '.env');
+const envPath = findEnv(resolve(dirname(fileURLToPath(import.meta.url)), '..'));
 if (existsSync(envPath)) process.loadEnvFile(envPath);
 
 async function main(): Promise<void> {

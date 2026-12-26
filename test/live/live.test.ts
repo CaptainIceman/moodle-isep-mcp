@@ -1,3 +1,4 @@
+import { envPath as findEnv } from '../../src/util/envPath.js';
 /**
  * Live smoke test (npm run test:live). Uses the real .env and only calls
  * core_webservice_get_site_info, listar_cadeiras and prazos. Never downloads
@@ -12,7 +13,7 @@ import { createContext } from '../../src/server.js';
 import { listarCadeiras } from '../../src/tools/listarCadeiras.js';
 import { prazos } from '../../src/tools/prazos.js';
 
-const envPath = resolve(import.meta.dirname, '../../.env');
+const envPath = findEnv(resolve(import.meta.dirname, '../..'));
 if (existsSync(envPath)) process.loadEnvFile(envPath);
 const enabled = !process.env.CI && Boolean(process.env.MOODLE_TOKEN);
 

@@ -64,6 +64,11 @@ describe('.env helpers', () => {
     );
   });
 
+  it('preserves Windows line endings and blank values', () => {
+    const source = '# comment\r\nMOODLE_TOKEN=\r\nB=2\r\n';
+    expect(readEnvVar(source, 'MOODLE_TOKEN')).toBeUndefined();
+    expect(upsertEnvVar(source, 'MOODLE_TOKEN', 'abc')).toBe(source.replace('TOKEN=', 'TOKEN=abc'));
+  });
   it('appends when missing', () => {
     expect(upsertEnvVar('A=1', 'MOODLE_TOKEN', 'abc')).toBe('A=1\nMOODLE_TOKEN=abc\n');
     expect(upsertEnvVar('', 'MOODLE_TOKEN', 'abc')).toBe('MOODLE_TOKEN=abc\n');

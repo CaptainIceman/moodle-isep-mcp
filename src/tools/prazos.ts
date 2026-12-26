@@ -1,3 +1,4 @@
+import { State } from '../moodle/academic.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { MoodleError } from '../moodle/errors.js';
@@ -6,6 +7,12 @@ import { lisbonRange, fromUnix, toLisbonIso } from '../util/dates.js';
 import { type ToolContext, UNTRUSTED_NOTE, ok, safely } from './common.js';
 
 export const prazosInput = {
+  filtro: z
+    .enum(['pendentes', 'atrasados'])
+    .optional()
+    .describe(
+      'Só entregas de trabalhos. Pendentes inclui rascunhos. Atrasados procura trabalhos ainda por entregar nos últimos dias. Estados desconhecidos ficam visíveis.',
+    ),
   periodo: z
     .enum(['hoje', 'amanha', 'esta_semana', 'proxima_semana', 'este_mes', 'intervalo'])
     .optional()
@@ -26,7 +33,7 @@ export const prazosInput = {
     .min(1)
     .max(90)
     .default(14)
-    .describe('Quantos dias para a frente procurar (1–90). Por defeito 14.'),
+    .describe('1–90 dias, por defeito 14. Para atrasados procura para trás.'),
   cadeira: z
     .string()
     .min(1)
@@ -43,6 +50,11 @@ const DeadlineOut = z.object({
   data_legivel: z.string(),
   falta: z.string(),
   discrepancia: z.string().optional(),
+  trabalho_id: z.number().optional(),
+  estado: State.optional(),
+  atrasado: z.boolean().nullable().optional(),
+  prazo: z.string().nullable().optional(),
+  prorrogacao: z.string().nullable().optional(),
   timestamp: z.number(),
 });
 
@@ -73,7 +85,13 @@ export async function prazos(ctx: ToolContext, args: z.infer<z.ZodObject<typeof 
     ? [await ctx.courses.resolve(args.cadeira)]
     : await ctx.courses.listCourses();
 
-  const range = args.periodo ? lisbonRange(now, args.periodo, args.inicio, args.fim) : undefined;
+  const past = args.filtro === 'atrasados';
+  const end = Math.floor(now.getTime() / 1000);
+  const range = args.periodo
+    ? lisbonRange(now, args.periodo, args.inicio, args.fim)
+    : past
+      ? { from: end - args.dias * 86400, to: end }
+      : undefined;
   const { from, to, deadlines, missing, repeated, next } = await getDeadlines(
     ctx.client,
     courses,
@@ -81,12 +99,16 @@ export async function prazos(ctx: ToolContext, args: z.infer<z.ZodObject<typeof 
     now,
     range,
     args.apos_evento,
+    args.filtro ? { kind: args.filtro, info: await ctx.courses.siteInfo() } : undefined,
   );
   const partial = !!missing.length || repeated || next !== undefined;
   const window = range
     ? 'de ' + toLisbonIso(fromUnix(from)) + ' até ' + toLisbonIso(fromUnix(to))
     : 'nos próximos ' + args.dias + ' dias';
   const warning = [
+    missing.includes('estado_entregas')
+      ? 'Há trabalhos com estado desconhecido. Não foi possível confirmar todas as prorrogações.'
+      : '',
     missing.length ? 'Fontes indisponíveis — ' + missing.join(', ') : '',
     repeated ? 'Página repetida no calendário.' : '',
     next !== undefined ? 'Limite do calendário atingido. Continua com apos_evento=' + next : '',
@@ -94,17 +116,18 @@ export async function prazos(ctx: ToolContext, args: z.infer<z.ZodObject<typeof 
     .filter(Boolean)
     .join(' ');
   const scope = args.cadeira ? ` em ${courses[0]?.shortname}` : '';
+  const label = args.filtro ? 'trabalhos ' + args.filtro : 'prazos';
   const text = deadlines.length
     ? `${deadlines.length} prazo(s)${scope} ${window} (hora de Lisboa):\n` +
       deadlines
         .map(
           (d) =>
-            `- ${d.data_legivel} (${d.falta}) · ${d.cadeira} · ${d.tipo} · ${d.titulo}${d.discrepancia ? ' · ' + d.discrepancia : ''}`,
+            `- ${d.data_legivel} (${d.falta}) · ${d.cadeira} · ${d.tipo} · ${d.titulo}${d.estado ? ' · ' + d.estado.replace('_', ' ') : ''}${d.prorrogacao ? ' · prorrogação até ' + d.prorrogacao : ''}${d.discrepancia ? ' · ' + d.discrepancia : ''}`,
         )
         .join('\n')
     : partial
       ? 'Consulta incompleta. Nenhum prazo confirmado.'
-      : `Sem prazos${scope} ${window}.`;
+      : `Sem ${label}${scope} ${window}.`;
 
   return ok(partial ? 'Resultados parciais. ' + warning + '\n' + text : text, {
     resultados_parciais: partial,
@@ -126,7 +149,7 @@ export function registerPrazos(server: McpServer, ctx: ToolContext): void {
         'Lista entregas de trabalhos e outros prazos do Moodle (testes, eventos com ação) nos próximos dias, ' +
         'ordenados por data, em hora de Lisboa, com o tempo que falta. ' +
         'Usa quando a utilizadora pergunta o que tem para entregar ou quando acaba um prazo. ' +
-        'Não indica se a entrega já foi submetida. ' +
+        'Usa filtro para consultar trabalhos pendentes ou atrasados. ' +
         UNTRUSTED_NOTE,
       inputSchema: prazosInput,
       outputSchema: prazosOutput,

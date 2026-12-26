@@ -1,3 +1,5 @@
+import { submissionStates, type State } from './academic.js';
+import type { SiteInfo } from './schemas.js';
 import { TokenInvalidError, MoodleError } from './errors.js';
 import { formatLisbon, fromUnix, timeLeft, toLisbonIso, toUnix } from '../util/dates.js';
 import type { MoodleClient } from './client.js';
@@ -20,6 +22,11 @@ export interface Deadline {
   data_legivel: string;
   falta: string;
   discrepancia?: string;
+  estado?: State;
+  atrasado?: boolean | null;
+  prorrogacao?: string | null;
+  prazo?: string | null;
+  trabalho_id?: number;
   timestamp: number;
 }
 
@@ -41,6 +48,7 @@ interface RawItem {
   title: string;
   type: string;
   discrepancia?: string;
+  assignmentId?: number;
   time: number;
 }
 
@@ -70,7 +78,13 @@ export function mergeDeadlines(
       knownAssignments.set([course.id, a.id, 'due'].join(':'), a.duedate);
       knownAssignments.set([course.id, a.id, 'cutoff'].join(':'), a.cutoffdate);
       if (inRange(a.duedate)) {
-        items.push({ courseId: course.id, title: a.name, type: 'entrega', time: a.duedate });
+        items.push({
+          assignmentId: a.id,
+          courseId: course.id,
+          title: a.name,
+          type: 'entrega',
+          time: a.duedate,
+        });
       }
       if (a.cutoffdate > 0 && a.cutoffdate !== a.duedate && inRange(a.cutoffdate)) {
         items.push({
@@ -101,6 +115,7 @@ export function mergeDeadlines(
     items.push({
       ...(discrepancia ? { discrepancia } : {}),
       courseId,
+      ...(assignment && kind === 'due' && e.instance ? { assignmentId: e.instance } : {}),
       title: e.name,
       type:
         assignment && kind === 'cutoff'
@@ -126,6 +141,7 @@ export function mergeDeadlines(
         data_legivel: formatLisbon(date),
         falta: timeLeft(date, now),
         ...(i.discrepancia ? { discrepancia: i.discrepancia } : {}),
+        ...(i.assignmentId ? { trabalho_id: i.assignmentId } : {}),
         timestamp: i.time,
       };
     });
@@ -172,6 +188,7 @@ export async function getDeadlines(
   now: Date,
   range?: { from: number; to: number },
   after?: number,
+  filter?: { kind: 'pendentes' | 'atrasados'; info: SiteInfo },
 ) {
   const from = range?.from ?? toUnix(now);
   const to = range?.to ?? from + days * 86400;
@@ -200,12 +217,55 @@ export async function getDeadlines(
   ]);
   if (missing.length === 2)
     throw new MoodleError('Não foi possível consultar os trabalhos nem o calendário.', 'deadlines');
+  let deadlines: Deadline[];
+  if (filter) {
+    // Apply individual extensions before checking the window. An older
+    // assignment can have its effective due date inside the requested period.
+    const visible = new Set(courses.map((c) => c.id));
+    const tasks = assignments.courses
+      .filter((c) => visible.has(c.id))
+      .flatMap((c) => c.assignments.filter((a) => a.course === c.id && a.duedate <= to));
+    const ids = tasks.map((a) => a.id);
+    for (const event of page.events) {
+      const courseId = event.course?.id ?? event.courseid;
+      if (
+        courseId &&
+        visible.has(courseId) &&
+        event.modulename === 'assign' &&
+        event.instance &&
+        (!event.eventtype || event.eventtype === 'due')
+      )
+        ids.push(event.instance);
+    }
+    const { state, effectiveDate } = await submissionStates(client, filter.info, ids, now);
+    for (const a of tasks) a.duedate = effectiveDate(a.id, a.duedate);
+    const events = page.events.map((e) =>
+      e.modulename === 'assign' && e.instance && (!e.eventtype || e.eventtype === 'due')
+        ? { ...e, eventtype: 'due', timesort: effectiveDate(e.instance, e.timesort) }
+        : e,
+    );
+    deadlines = mergeDeadlines(assignments, events, courses, from, to, now)
+      .filter((d) => d.tipo === 'entrega')
+      .map((d) => ({ ...d, ...state(d.trabalho_id ?? 0, d.timestamp) }))
+      .filter(
+        (d) =>
+          d.estado === 'desconhecido' ||
+          (d.estado !== 'entregue' && (filter.kind === 'pendentes' || d.atrasado)),
+      );
+    if (
+      deadlines.some((d) => d.estado === 'desconhecido') ||
+      tasks.some((a) => a.duedate < from && state(a.id, a.duedate).estado === 'desconhecido')
+    )
+      missing.push('estado_entregas');
+  } else {
+    deadlines = mergeDeadlines(assignments, page.events, courses, from, to, now);
+  }
   return {
     from,
     to,
     missing,
     repeated: page.repeated,
     next: page.next,
-    deadlines: mergeDeadlines(assignments, page.events, courses, from, to, now),
+    deadlines,
   };
 }

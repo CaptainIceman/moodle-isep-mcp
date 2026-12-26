@@ -1,3 +1,4 @@
+import { envPath } from '../src/util/envPath.js';
 /**
  * Interactive helper: asks for the student number and password, calls
  * POST /login/token.php (service=moodle_mobile_app) and writes ONLY the
@@ -7,13 +8,14 @@
  * - The `privatetoken` in the response is discarded.
  * - The token is never printed.
  */
-import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const ENV_PATH = resolve(ROOT, '.env');
+const localOnly = process.argv.includes('--local');
+const ENV_PATH = envPath(ROOT, localOnly);
 const EXAMPLE_PATH = resolve(ROOT, '.env.example');
 const DEFAULT_URL = 'https://moodle.isep.ipp.pt';
 
@@ -35,6 +37,7 @@ export async function requestToken(
   try {
     res = await fetchFn(url, {
       method: 'POST',
+      redirect: 'error',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ username, password, service: 'moodle_mobile_app' }),
       signal: AbortSignal.timeout(15_000),
@@ -59,7 +62,7 @@ export async function requestToken(
 /** Sets KEY=value in .env content, replacing an existing line or appending one. */
 export function upsertEnvVar(content: string, key: string, value: string): string {
   const line = `${key}=${value}`;
-  const re = new RegExp(`^\\s*${key}\\s*=.*$`, 'm');
+  const re = new RegExp(`^[ \t]*${key}[ \t]*=.*$`, 'm');
   if (re.test(content)) return content.replace(re, line);
   const sep = content === '' || content.endsWith('\n') ? '' : '\n';
   return `${content}${sep}${line}\n`;
@@ -67,7 +70,7 @@ export function upsertEnvVar(content: string, key: string, value: string): strin
 
 /** Reads a value from .env content (simple KEY=value lines). */
 export function readEnvVar(content: string, key: string): string | undefined {
-  const m = new RegExp(`^\\s*${key}\\s*=\\s*(.*)\\s*$`, 'm').exec(content);
+  const m = new RegExp(`^[ \t]*${key}[ \t]*=[ \t]*(.*)[ \t]*$`, 'm').exec(content);
   const v = m?.[1]?.trim();
   return v ? v : undefined;
 }
@@ -124,9 +127,10 @@ async function main(): Promise<void> {
 
   let content = upsertEnvVar(existing, 'MOODLE_TOKEN', token);
   if (!readEnvVar(content, 'MOODLE_URL')) content = upsertEnvVar(content, 'MOODLE_URL', baseUrl);
+  mkdirSync(dirname(ENV_PATH), { recursive: true });
   writeFileSync(ENV_PATH, content, { mode: 0o600 });
   chmodSync(ENV_PATH, 0o600);
-  process.stdout.write('Token guardado em .env (permissões 600). O token não é mostrado.\n');
+  process.stdout.write('Token guardado em ' + ENV_PATH + '. O token permanece oculto.\n');
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

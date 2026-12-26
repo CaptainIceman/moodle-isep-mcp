@@ -99,10 +99,14 @@ describe('MoodleClient.call', () => {
       'core_course_get_contents',
       'core_enrol_get_users_courses',
       'core_webservice_get_site_info',
+      'gradereport_overview_get_course_grades',
+      'gradereport_user_get_grade_items',
       'mod_assign_get_assignments',
+      'mod_assign_get_submission_status',
       'mod_forum_get_discussion_posts',
       'mod_forum_get_forum_discussions',
       'mod_forum_get_forums_by_courses',
+      'mod_quiz_get_user_attempts',
     ]);
   });
 
