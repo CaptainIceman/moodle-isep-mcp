@@ -100,3 +100,28 @@ describe('prazos (via MCP)', () => {
     expect(res.isError).toBe(true);
   });
 });
+
+it.each(['trabalhos', 'calendario', 'ambos', 'invalidtoken'])(
+  'handles unavailable sources — %s',
+  async (mode) => {
+    const { fetch } = mockFetch([], (req) => {
+      const fn = req.body.get('wsfunction');
+      if (fn === 'core_webservice_get_site_info') return json(SITE_INFO);
+      if (fn === 'core_enrol_get_users_courses') return json(COURSES);
+      if (mode === 'trabalhos' && fn !== 'mod_assign_get_assignments') return json({ events: [] });
+      if (mode === 'calendario' && fn === 'mod_assign_get_assignments') return json(ASSIGNMENTS);
+      if (mode === 'invalidtoken' && fn === 'mod_assign_get_assignments') return json(ASSIGNMENTS);
+      return json({ exception: 'moodle_exception', errorcode: mode, message: 'erro' });
+    });
+    const { client } = await connect(fetch, { now: () => NOW });
+    const res = await client.callTool({ name: 'prazos', arguments: {} });
+    if (mode === 'ambos' || mode === 'invalidtoken') expect(res.isError).toBe(true);
+    else {
+      expect(res.structuredContent).toMatchObject({
+        resultados_parciais: true,
+        fontes_indisponiveis: [mode],
+      });
+      expect(textOf(res)).not.toContain('Sem prazos');
+    }
+  },
+);

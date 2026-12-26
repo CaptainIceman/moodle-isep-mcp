@@ -1,4 +1,4 @@
-import { access, mkdtemp, readFile, readdir, rm, unlink } from 'node:fs/promises';
+import { access, mkdir, writeFile, mkdtemp, readFile, readdir, rm, unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -68,6 +68,45 @@ describe('syncCourses', () => {
       now: () => new Date('2026-11-17T10:00:00Z'),
       ...over,
     });
+
+  it('reserves manual files ignoring case and serializes concurrent runs', async () => {
+    await mkdir(join(root, 'ARQCP/00 - Geral'), { recursive: true });
+    const path = join(root, 'ARQCP/00 - Geral/FUC.pdf');
+    await writeFile(path, 'manual');
+    const preview = await run({ dryRun: true });
+    const runs = await Promise.all([run(), run()]);
+    expect(runs.flatMap((r) => r.novos)).toHaveLength(3);
+    expect(await readFile(path, 'utf8')).toBe('manual');
+    expect(preview.conflitos).toHaveLength(1);
+    expect(runs.flatMap((r) => r.conflitos)).toEqual(preview.conflitos);
+  });
+
+  it('preserves local edits on update', async () => {
+    await run();
+    const path = 'ARQCP/00 - Geral/fuc.pdf';
+    await writeFile(join(root, path), 'edited');
+    const sections = arqcpSections();
+    sections[0]!.modules[0]!.files![0]!.modified = 2000;
+    moodle.setCourse(101, sections);
+    const result = await run();
+    expect(await readFile(join(root, path), 'utf8')).toBe('edited');
+    expect(result.conflitos[0]?.original).toBe(path);
+    expect((await loadManifest(root)).files['101:500:/:fuc.pdf']?.sha256).toMatch(/^[a-f0-9]{64}$/);
+  });
+
+  it('keeps legacy files without a digest', async () => {
+    await run();
+    const m = await loadManifest(root);
+    const key = '101:500:/:fuc.pdf';
+    const entry = m.files[key]!;
+    delete entry.sha256;
+    entry.timemodified = 1;
+    await writeFile(join(root, MANIFEST_FILE), JSON.stringify(m));
+    const result = await run();
+    expect(result.conflitos[0]?.original).toBe(entry.localPath);
+    expect((await loadManifest(root)).files[key]?.localPath).not.toBe(entry.localPath);
+    expect(await exists(join(root, entry.localPath))).toBe(true);
+  });
 
   beforeEach(async () => {
     root = join(await mkdtemp(join(tmpdir(), 'moodle-sync-')), 'MoodleISEP');

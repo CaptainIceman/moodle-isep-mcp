@@ -40,6 +40,7 @@ export const sincronizarOutput = {
   atualizados: z.array(z.string()),
   ignorados: z.array(z.object({ ficheiro: z.string(), motivo: z.string() })),
   erros: z.array(z.object({ item: z.string(), erro: z.string() })),
+  conflitos: z.array(z.object({ original: z.string(), moodle: z.string() })),
   removidos: z.array(z.string()),
   listas_truncadas: z.boolean(),
 };
@@ -79,6 +80,10 @@ export function summaryText(s: SyncSummary): string {
       'Erros',
       s.erros.map((e) => `${e.item} — ${e.erro}`),
     ),
+    ...section(
+      'Conflitos (original preservado → Moodle)',
+      s.conflitos.map((c) => c.original + ' → ' + c.moodle),
+    ),
     ...section('Removidos no Moodle', s.removidos),
   ].join('\n');
 }
@@ -101,8 +106,9 @@ function toOutput(s: SyncSummary) {
     atualizados: cap(s.atualizados),
     ignorados: cap(s.ignorados),
     erros: cap(s.erros),
+    conflitos: cap(s.conflitos),
     removidos: cap(s.removidos),
-    listas_truncadas: [s.novos, s.atualizados, s.ignorados, s.erros, s.removidos].some(
+    listas_truncadas: [s.novos, s.atualizados, s.ignorados, s.erros, s.removidos, s.conflitos].some(
       (l) => l.length > MAX_LIST,
     ),
   };

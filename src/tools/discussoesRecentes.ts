@@ -10,6 +10,10 @@ import { type ToolContext, UNTRUSTED_NOTE, ok, safely } from './common.js';
 const EXCERPT_CHARS = 200;
 
 export const discussoesRecentesInput = {
+  continuacao: z
+    .object({ forum_id: z.number().int().positive(), pagina: z.number().int().nonnegative() })
+    .optional()
+    .describe('Continua um fórum com os mesmos filtros.'),
   dias: z
     .number()
     .int()
@@ -46,6 +50,9 @@ const DiscussionOut = z.object({
 });
 
 export const discussoesRecentesOutput = {
+  continuacoes: z.array(z.object({ forum_id: z.number(), pagina: z.number() })),
+  paginas_repetidas: z.array(z.number()),
+  resultados_parciais: z.boolean(),
   desde: z.string(),
   dias: z.number(),
   so_avisos: z.boolean(),
@@ -54,6 +61,7 @@ export const discussoesRecentesOutput = {
 };
 
 interface Args {
+  continuacao?: { forum_id: number; pagina: number } | undefined;
   dias: number;
   cadeira?: string;
   so_avisos?: boolean;
@@ -68,14 +76,25 @@ export async function discussoesRecentes(ctx: ToolContext, args: Args) {
     : await ctx.courses.listCourses();
   const byId = new Map(courses.map((c) => [c.id, c]));
   const forums = (await ctx.forums.forums(courses)).filter(
-    (f) => f.numdiscussions > 0 && (!onlyNews || f.type === 'news'),
+    (f) =>
+      (!args.continuacao || args.continuacao.forum_id === f.id) &&
+      f.numdiscussions > 0 &&
+      (!onlyNews || f.type === 'news'),
   );
 
   // Requests share the client's rate limiter, so firing them together is safe.
   const results = await Promise.all(
     forums.map(async (forum) => {
       try {
-        return { forum, list: await ctx.forums.recentDiscussions(forum.id, since, args.dias) };
+        return {
+          forum,
+          list: await ctx.forums.recentDiscussions(
+            forum.id,
+            since,
+            args.dias,
+            args.continuacao?.pagina,
+          ),
+        };
       } catch (e) {
         if (e instanceof TokenInvalidError) throw e;
         return { forum, error: redactError(e) };
@@ -85,7 +104,7 @@ export async function discussoesRecentes(ctx: ToolContext, args: Args) {
 
   const discussoes = results
     .flatMap(({ forum, list }) =>
-      (list ?? []).map((d) => ({
+      (list?.items ?? []).map((d) => ({
         cadeira: byId.get(forum.course)?.shortname ?? String(forum.course),
         forum: forum.name,
         tipo: forumType(forum.type),
@@ -113,12 +132,23 @@ export async function discussoesRecentes(ctx: ToolContext, args: Args) {
       : [],
   );
 
+  const continuacoes = results.flatMap((r) =>
+    r.list?.next !== undefined ? [{ forum_id: r.forum.id, pagina: r.list.next }] : [],
+  );
+  const paginas_repetidas = results.filter((r) => r.list?.repeated).map((r) => r.forum.id);
+  const resultados_parciais = !!(continuacoes.length || paginas_repetidas.length || erros.length);
   const scope = `${onlyNews ? 'fóruns de avisos' : 'fóruns'}${args.cadeira ? ` de ${courses[0]?.shortname}` : ''}`;
   const lines = [
     discussoes.length
       ? `${discussoes.length} discussão(ões) com atividade nos últimos ${args.dias} dias (${scope}):`
-      : `Sem atividade nos últimos ${args.dias} dias (${scope}).`,
+      : resultados_parciais
+        ? 'Consulta incompleta.'
+        : `Sem atividade nos últimos ${args.dias} dias (${scope}).`,
   ];
+  for (const cursor of continuacoes)
+    lines.push('Limite atingido. Usa continuacao=' + JSON.stringify(cursor));
+  if (paginas_repetidas.length)
+    lines.push('Página repetida nos fóruns ' + paginas_repetidas.join(', '));
   for (const d of discussoes) {
     const unread = d.nao_lidas ? `, ${d.nao_lidas} não lida(s)` : '';
     lines.push(
@@ -132,6 +162,9 @@ export async function discussoesRecentes(ctx: ToolContext, args: Args) {
   }
 
   return ok(lines.join('\n'), {
+    continuacoes,
+    paginas_repetidas,
+    resultados_parciais,
     desde: toLisbonIso(fromUnix(since)),
     dias: args.dias,
     so_avisos: onlyNews,
@@ -157,8 +190,14 @@ export function registerDiscussoesRecentes(server: McpServer, ctx: ToolContext):
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
     safely(
-      (args: { dias: number; cadeira?: string | undefined; so_avisos?: boolean | undefined }) =>
+      (args: {
+        continuacao?: Args['continuacao'];
+        dias: number;
+        cadeira?: string | undefined;
+        so_avisos?: boolean | undefined;
+      }) =>
         discussoesRecentes(ctx, {
+          continuacao: args.continuacao,
           dias: args.dias,
           ...(args.cadeira ? { cadeira: args.cadeira } : {}),
           ...(args.so_avisos !== undefined ? { so_avisos: args.so_avisos } : {}),

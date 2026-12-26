@@ -23,6 +23,12 @@ A local, **read-only** [Model Context Protocol](https://modelcontextprotocol.io)
 
 Dates are shown in `Europe/Lisbon`, with plain-language countdowns ("amanhã às 23:59", "em 3 dias"). Every tool returns a short text answer plus the same data as `structuredContent`.
 
+### Deadline windows and pagination
+
+In `prazos`, use `dias` for a rolling window or set `periodo` to `hoje`, `amanha`, `esta_semana`, `proxima_semana`, `este_mes` or `intervalo`. Custom ranges use inclusive `inicio` and `fim` dates (YYYY-MM-DD, up to 90 days). Weeks run Monday through Sunday in Lisbon.
+
+Check `resultados_parciais` before assuming coverage is complete. Keep the same filters and pass `proximo_evento` as `apos_evento` after 1,000 calendar events. Assignments are fetched again. For `discussoes_recentes`, pass each entry of `continuacoes` as `continuacao` after 100 discussions per forum. Repeated pages stop the query with a warning.
+
 ## Architecture
 
 ```mermaid
@@ -120,7 +126,7 @@ Add to `~/Library/Application Support/Claude/claude_desktop_config.json` (macOS)
 - **zod at the boundaries.** Tool inputs and Moodle responses are validated; unknown fields are ignored, missing required fields fail loudly.
 - **Token bucket shared by API calls and downloads** (2 req/s by default), plus a 5-minute cache for site info, course list and materials. The sync never uses the cache, so it always sees fresh data.
 - **Incremental, manifest-driven sync.** Keyed by `courseid:contextid:filepath:filename` (never by URL). A file is downloaded only if it is new, its `timemodified` changed, or the local copy disappeared. Files removed on Moodle are marked, never deleted.
-- **Atomic writes everywhere.** Downloads stream to a temp file in the same folder and are renamed into place; the manifest is written the same way after each course. An interrupted sync never leaves half-written files, and the next run resumes.
+- **Atomic writes.** New downloads use exclusive hard links from a temporary file in the same folder. Updates recheck the SHA-256 digest before renaming. Edited files and older copies without a digest stay in place. Both paths appear in `conflitos`, including during dry runs. Writers share a per-folder lock. After a crash, check that no sync is running before removing an abandoned empty `.moodle-sync.lock` directory.
 - **Stable local paths.** Name collisions (including case-only collisions on macOS/Windows) get a deterministic `(m<moduleId>)` suffix, and existing paths are reused from the manifest, so files do not move between runs.
 - **Plain-language dates computed on the Lisbon calendar**, so "amanhã" is correct across the DST change.
 

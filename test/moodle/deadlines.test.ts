@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MoodleClient } from '../../src/moodle/client.js';
-import { fetchActionEvents, mergeDeadlines } from '../../src/moodle/deadlines.js';
+import { getDeadlines, fetchActionEvents, mergeDeadlines } from '../../src/moodle/deadlines.js';
 import { AssignmentsResponse, CalendarEvent } from '../../src/moodle/schemas.js';
 import { COURSES } from '../fixtures/courses.js';
 import { ASSIGNMENTS, EVENTS, NOW, ts } from '../fixtures/deadlines.js';
@@ -15,6 +15,32 @@ const events = EVENTS.map((e) => CalendarEvent.parse(e));
 describe('mergeDeadlines', () => {
   const result = mergeDeadlines(assignments, events, visible, from, to, NOW);
 
+  it('keeps divergent calendar dates even outside the assignment window', () => {
+    const event = { ...events.find((e) => e.eventtype === 'due')!, timesort: from + 1 };
+    const result = mergeDeadlines(assignments, [event], visible, from, from + 2, NOW);
+    expect(result[0]?.discrepancia).toBeTruthy();
+  });
+
+  it('retains calendar dates for undated assignments and distinguishes cutoffs', () => {
+    const base = {
+      ...events[0]!,
+      course: null,
+      courseid: 101,
+      modulename: 'assign',
+      eventtype: 'due',
+      instance: 2,
+      timesort: from + 1,
+    };
+    const r = mergeDeadlines(
+      assignments,
+      [base, { ...base, id: 999, eventtype: 'cutoff' }],
+      visible,
+      from,
+      from + 2,
+      NOW,
+    );
+    expect(r.map((d) => d.tipo)).toEqual(['entrega', 'data limite (cutoff)']);
+  });
   it('sorts by date and includes due + cutoff dates', () => {
     expect(result.map((d) => [d.cadeira, d.tipo, d.titulo])).toEqual([
       ['ARQCP(85515)', 'teste', 'Mini-teste 2 fecha'],
@@ -92,4 +118,35 @@ describe('fetchActionEvents', () => {
     expect(requests[0]!.body.get('limitnum')).toBe('50');
     expect(requests[1]!.body.get('aftereventid')).toBe('50');
   });
+});
+
+it.each([true, false])('bounds calendar pagination (repeated=%s)', async (repeat) => {
+  const { fetch } = mockFetch([], (req) => {
+    if (req.body.get('wsfunction') === 'mod_assign_get_assignments') return json({ courses: [] });
+    const after = Number(req.body.get('aftereventid'));
+    const count = after === 1000 ? 1 : 50;
+    return json({
+      events: Array.from({ length: count }, (_, i) => ({
+        id: (repeat ? 0 : after) + i + 1,
+        name: 'event',
+        courseid: 101,
+        timesort: from + 1,
+      })),
+    });
+  });
+  const client = new MoodleClient({
+    baseUrl: 'https://moodle.example.test',
+    token: 'abcdef0123456789abcdef0123456789',
+    timeoutMs: 1000,
+    fetch,
+  });
+  const result = await getDeadlines(client, visible, 14, NOW);
+  expect(result.repeated).toBe(repeat);
+  expect(result.deadlines).toHaveLength(repeat ? 50 : 1000);
+  if (!repeat) {
+    expect(result.next).toBe(1000);
+    expect(
+      (await getDeadlines(client, visible, 14, NOW, undefined, result.next)).deadlines,
+    ).toHaveLength(1);
+  }
 });

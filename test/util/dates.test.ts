@@ -1,3 +1,4 @@
+import { lisbonRange } from '../../src/util/dates.js';
 import { describe, expect, it } from 'vitest';
 import { formatLisbon, timeLeft, toLisbonIso } from '../../src/util/dates.js';
 
@@ -53,4 +54,16 @@ describe('timeLeft', () => {
   it('"já passou" for past dates', () => {
     expect(timeLeft(utc('2026-11-17T09:00:00Z'), now)).toBe('já passou');
   });
+});
+
+it.each([
+  ['2026-03-29', 23],
+  ['2026-10-25', 25],
+] as const)('uses Lisbon civil days on Sunday %s', (date, hours) => {
+  const now = new Date(date + 'T12:00Z');
+  const day = lisbonRange(now, 'hoje');
+  expect(day.to - day.from + 1).toBe(hours * 3600);
+  expect(lisbonRange(now, 'esta_semana').to).toBe(day.to);
+  expect(lisbonRange(now, 'proxima_semana').from).toBe(day.to + 1);
+  expect(lisbonRange(now, 'intervalo', date, date)).toEqual(day);
 });

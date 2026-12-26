@@ -16,6 +16,10 @@ const Entry = z.object({
   filepath: z.string(),
   filename: z.string(),
   timemodified: z.number().int(),
+  sha256: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .optional(),
   filesize: z.number().int(),
   /** Relative to the sync root, with "/" separators. */
   localPath: z.string(),

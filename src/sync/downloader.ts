@@ -1,5 +1,6 @@
-import { createWriteStream } from 'node:fs';
-import { mkdir, rename, unlink, utimes } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { createReadStream, createWriteStream } from 'node:fs';
+import { link, mkdir, unlink, utimes } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
@@ -29,13 +30,14 @@ function byteLimit(max: number): Transform {
 
 export interface DownloadOptions {
   maxBytes: number;
+  publish?: (tmp: string, hash: string) => Promise<void>;
   /** Unix seconds; sets the local mtime to Moodle's timemodified. */
   timemodified?: number;
 }
 
 /**
  * Streams a Moodle file to `dest` atomically: data goes to a temp file in the
- * same directory and is renamed into place only when complete. A failed or
+ * same directory and is published only when complete. A failed or
  * interrupted download never leaves a half-written file at `dest`.
  * All network access goes through MoodleClient.fetchFile (allowlisted host,
  * rate limit, token handling).
@@ -52,9 +54,11 @@ export async function downloadFile(
   await mkdir(dirname(dest), { recursive: true });
 
   const tmp = tempPathFor(dest);
+  const hash = createHash('sha256');
   let bytes = 0;
   const counter = new Transform({
     transform(chunk: Buffer, _enc, cb) {
+      hash.update(chunk);
       bytes += chunk.length;
       cb(null, chunk);
     },
@@ -70,12 +74,26 @@ export async function downloadFile(
       const t = new Date(opts.timemodified * 1000);
       await utimes(tmp, t, t);
     }
-    await rename(tmp, dest);
+    if (opts.publish) await opts.publish(tmp, hash.digest('hex'));
+    else await publishNew(tmp, dest);
     return bytes;
   } catch (e) {
     await unlink(tmp).catch(() => undefined);
     throw e;
   }
+}
+
+export async function matchesFile(path: string, hash: string) {
+  const digest = createHash('sha256');
+  for await (const chunk of createReadStream(path)) digest.update(chunk);
+  return digest.digest('hex') === hash;
+}
+
+// A hard link publishes a complete file exclusively, even if another writer
+// created the destination during the download.
+export async function publishNew(tmp: string, dest: string) {
+  await link(tmp, dest);
+  await unlink(tmp);
 }
 
 /** Runs `fn` over `items` with at most `limit` in flight; keeps result order. */
@@ -89,9 +107,17 @@ export async function mapLimit<T, R>(
   const worker = async (): Promise<void> => {
     while (next < items.length) {
       const i = next++;
-      results[i] = await fn(items[i] as T, i);
+      try {
+        results[i] = await fn(items[i] as T, i);
+      } catch (e) {
+        next = items.length;
+        throw e;
+      }
     }
   };
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  const workers = await Promise.allSettled(
+    Array.from({ length: Math.min(limit, items.length) }, worker),
+  );
+  for (const w of workers) if (w.status === 'rejected') throw w.reason;
   return results;
 }

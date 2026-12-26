@@ -254,3 +254,39 @@ describe('ler_discussao (via MCP)', () => {
     expect(res.isError).toBe(true);
   });
 });
+
+it.each([true, false])('bounds forum pagination (repeated=%s)', async (repeat) => {
+  const { fetch } = moodle({
+    mod_forum_get_forum_discussions: (req) => {
+      const page = Number(req.body.get('page'));
+      return json({
+        discussions: Array.from({ length: page === 5 ? 1 : 20 }, (_, i) => {
+          const id = (repeat ? 0 : page) * 20 + i + 1;
+          return {
+            id,
+            discussion: id,
+            name: 'd',
+            created: ts(NOW.toISOString()),
+            timemodified: ts(NOW.toISOString()),
+          };
+        }),
+      });
+    },
+  });
+  const { client } = await connect(fetch, { now: () => NOW });
+  const read = (pagina: number) =>
+    client.callTool({
+      name: 'discussoes_recentes',
+      arguments: { continuacao: { forum_id: 1, pagina } },
+    });
+  const res = await read(0);
+  expect(res.structuredContent).toMatchObject({
+    resultados_parciais: true,
+    paginas_repetidas: repeat ? [1] : [],
+    continuacoes: repeat ? [] : [{ forum_id: 1, pagina: 5 }],
+  });
+  if (!repeat)
+    expect(
+      ((await read(5)).structuredContent as { discussoes: unknown[] }).discussoes,
+    ).toHaveLength(1);
+});

@@ -91,3 +91,36 @@ export function timeLeft(target: Date, now: Date): string {
   if (days === 1) return `amanhã às ${at}`;
   return `em ${days} dias`;
 }
+
+export type Period =
+  'hoje' | 'amanha' | 'esta_semana' | 'proxima_semana' | 'este_mes' | 'intervalo';
+export function lisbonRange(now: Date, period: Period, start?: string, end?: string) {
+  const { year, month, day } = lisbonParts(now);
+  const today = Date.UTC(year, month - 1, day);
+  const unit = 86400000;
+  let first = today,
+    last = today;
+  if (period === 'amanha') first = last = today + unit;
+  if (period === 'esta_semana' || period === 'proxima_semana') {
+    const weekday = (new Date(today).getUTCDay() + 6) % 7;
+    first = today + (period === 'esta_semana' ? -weekday : 7 - weekday) * unit;
+    last = first + 6 * unit;
+  }
+  if (period === 'este_mes') {
+    first = Date.UTC(year, month - 1, 1);
+    last = Date.UTC(year, month, 0);
+  }
+  if (period === 'intervalo') {
+    if (!start || !end || start > end)
+      throw new Error('Indica inicio e fim por ordem cronológica.');
+    first = Date.parse(start);
+    last = Date.parse(end);
+    if (last - first >= 90 * unit) throw new Error('O intervalo máximo é de 90 dias.');
+  }
+  // UTC dates above are civil labels. Convert each boundary independently.
+  function midnight(label: number) {
+    const offset = lisbonParts(new Date(label)).offset;
+    return Date.parse(new Date(label).toISOString().slice(0, 10) + 'T00:00:00' + offset) / 1000;
+  }
+  return { from: midnight(first), to: midnight(last + unit) - 1 };
+}

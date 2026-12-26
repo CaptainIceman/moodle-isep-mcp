@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   PathEscapeError,
@@ -89,7 +90,9 @@ describe('folder names', () => {
 
 describe('safeJoin', () => {
   it('joins inside the root', () => {
-    expect(safeJoin(ROOT, 'ARQCP', '01 - Intro', 'a.pdf')).toBe(`${ROOT}/ARQCP/01 - Intro/a.pdf`);
+    expect(safeJoin(ROOT, 'ARQCP', '01 - Intro', 'a.pdf')).toBe(
+      resolve(ROOT, 'ARQCP', '01 - Intro', 'a.pdf'),
+    );
   });
 
   it('rejects anything that escapes the root', () => {

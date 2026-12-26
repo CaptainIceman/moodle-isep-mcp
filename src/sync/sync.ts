@@ -1,4 +1,6 @@
-import { mkdir, stat } from 'node:fs/promises';
+import { mkdir, lstat, readdir, rename, rmdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import type { MoodleClient } from '../moodle/client.js';
 import type { CourseSummary } from '../moodle/courses.js';
 import { TokenInvalidError } from '../moodle/errors.js';
@@ -6,7 +8,13 @@ import { type MaterialFile, type MaterialModule, fetchMaterials } from '../moodl
 import { formatBytes } from '../util/format.js';
 import { logger } from '../util/logger.js';
 import { redactError } from '../util/redact.js';
-import { FileTooLargeError, downloadFile, mapLimit } from './downloader.js';
+import {
+  FileTooLargeError,
+  downloadFile,
+  mapLimit,
+  matchesFile,
+  publishNew,
+} from './downloader.js';
 import {
   type Manifest,
   type ManifestEntry,
@@ -46,6 +54,7 @@ export interface SyncSummary {
   ignorados: { ficheiro: string; motivo: string }[];
   erros: { item: string; erro: string }[];
   removidos: string[];
+  conflitos: { original: string; moodle: string }[];
   links: number;
 }
 
@@ -75,7 +84,7 @@ const toSegments = (localPath: string): string[] => localPath.split('/');
 
 async function isFile(path: string): Promise<boolean> {
   try {
-    return (await stat(path)).isFile();
+    return (await lstat(path)).isFile();
   } catch {
     return false;
   }
@@ -90,6 +99,26 @@ export async function syncCourses(
   courses: CourseSummary[],
   opts: SyncOptions,
 ): Promise<SyncSummary> {
+  if (opts.dryRun) return syncLocked(client, courses, opts);
+  await mkdir(opts.root, { recursive: true });
+  const lock = join(opts.root, '.moodle-sync.lock');
+  for (let i = 0; ; i++) {
+    try {
+      await mkdir(lock);
+      break;
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'EEXIST' || i >= 600) throw e;
+      await delay(100);
+    }
+  }
+  try {
+    return await syncLocked(client, courses, opts);
+  } finally {
+    await rmdir(lock);
+  }
+}
+
+async function syncLocked(client: MoodleClient, courses: CourseSummary[], opts: SyncOptions) {
   const now = opts.now ?? (() => new Date());
   const summary: SyncSummary = {
     pasta: opts.root,
@@ -100,10 +129,11 @@ export async function syncCourses(
     ignorados: [],
     erros: [],
     removidos: [],
+    conflitos: [],
     links: 0,
   };
   const folders = assignCourseFolders(opts.allCourses.length ? opts.allCourses : courses);
-  if (!opts.dryRun) await mkdir(opts.root, { recursive: true });
+
   const manifest = await loadManifest(opts.root);
 
   for (const [index, course] of courses.entries()) {
@@ -138,14 +168,45 @@ async function syncOne(
   // Fresh data on purpose: the sync never uses the cache.
   const sections = await fetchMaterials(client, course.id);
 
-  // Paths already owned by this course's manifest entries (including files removed
-  // on Moodle, which stay on disk) are reserved so they are never overwritten.
-  const reserved = new Set(
-    Object.values(manifest.files)
-      .filter((e) => e.courseid === course.id)
-      .map((e) => e.localPath.toLowerCase()),
-  );
-
+  const reserved = new Set<string>();
+  const sharedPaths = new Set<string>();
+  for (const entry of Object.values(manifest.files)) {
+    const path = entry.localPath.toLowerCase();
+    if (reserved.has(path)) sharedPaths.add(path);
+    reserved.add(path);
+  }
+  for (const path of [...summary.novos, ...summary.atualizados]) reserved.add(path.toLowerCase());
+  const directories = new Map<string, Map<string, string>>();
+  async function diskName(path: string, refresh = false) {
+    const parts = toSegments(path);
+    const name = parts.pop() ?? 'ficheiro';
+    const dir = safeJoin(opts.root, ...parts);
+    let names = directories.get(dir);
+    if (!names || refresh) {
+      try {
+        names = new Map((await readdir(dir)).map((n) => [n.toLowerCase(), n]));
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
+        names = new Map();
+      }
+      directories.set(dir, names);
+    }
+    const actual = names.get(name.toLowerCase());
+    return actual ? [...parts, actual].join('/') : undefined;
+  }
+  async function redirect(p: PlannedFile, original: string) {
+    const parts = toSegments(p.localPath);
+    const name = parts.pop() ?? 'ficheiro';
+    for (let n = 1; ; n++) {
+      const tag = 'm' + p.module.id + (n === 1 ? '' : '-' + n);
+      const path = [...parts, withSuffix(name, tag)].join('/');
+      if ((await diskName(path)) || reserved.has(path.toLowerCase())) continue;
+      reserved.add(path.toLowerCase());
+      p.localPath = path;
+      summary.conflitos.push({ original, moodle: path });
+      return;
+    }
+  }
   const seen = new Set<string>();
   const planned: PlannedFile[] = [];
   const fresh: {
@@ -163,6 +224,7 @@ async function syncOne(
       const contextid = module.contextid ?? `m${module.id}`;
       for (const file of module.ficheiros) {
         const key = manifestKey(course.id, contextid, file.caminho, file.nome);
+        if (seen.has(key)) continue;
         seen.add(key);
         const segments = [
           courseDir,
@@ -190,22 +252,12 @@ async function syncOne(
 
   // New files: pick a unique path (case-insensitive, as on macOS/Windows).
   for (const f of fresh) {
-    const name = f.segments.at(-1) ?? 'ficheiro';
-    const dir = f.segments.slice(0, -1);
-    let localPath = [...dir, name].join('/');
-    for (let n = 1; reserved.has(localPath.toLowerCase()); n++) {
-      localPath = [
-        ...dir,
-        withSuffix(name, n === 1 ? `m${f.module.id}` : `m${f.module.id}-${n}`),
-      ].join('/');
-    }
-    reserved.add(localPath.toLowerCase());
     planned.push({
+      localPath: f.segments.join('/'),
       key: f.key,
       file: f.file,
       module: f.module,
       contextid: f.contextid,
-      localPath,
       action: null,
     });
   }
@@ -222,6 +274,22 @@ async function syncOne(
       });
       p.action = null;
     }
+    if (p.action) {
+      const disk = await diskName(p.localPath);
+      const shared = entry
+        ? sharedPaths.has(p.localPath.toLowerCase())
+        : reserved.has(p.localPath.toLowerCase());
+      if (
+        shared ||
+        (disk &&
+          (!exists ||
+            !entry?.sha256 ||
+            !(await matchesFile(safeJoin(opts.root, ...toSegments(p.localPath)), entry.sha256))))
+      ) {
+        await redirect(p, disk ?? p.localPath);
+      }
+      reserved.add(p.localPath.toLowerCase());
+    }
     if (entry?.status && !opts.dryRun && !p.action) delete entry.status; // back on Moodle
   }
 
@@ -234,8 +302,35 @@ async function syncOne(
     }
     try {
       const dest = safeJoin(opts.root, ...toSegments(p.localPath));
+      let sha256 = '';
+      const prior = manifest.files[p.key];
       const bytes = await downloadFile(client, p.file.fileurl, dest, {
         maxBytes: opts.maxFileBytes,
+        async publish(tmp, hash) {
+          sha256 = hash;
+          const disk = await diskName(p.localPath, true);
+          if (disk) {
+            if (
+              p.action === 'atualizado' &&
+              prior?.localPath === p.localPath &&
+              prior.sha256 &&
+              (await isFile(dest)) &&
+              (await matchesFile(dest, prior.sha256))
+            ) {
+              await rename(tmp, dest);
+              return;
+            }
+            await redirect(p, disk);
+          }
+          try {
+            await publishNew(tmp, safeJoin(opts.root, ...toSegments(p.localPath)));
+          } catch (error) {
+            if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+            await diskName(p.localPath, true);
+            await redirect(p, p.localPath);
+            await publishNew(tmp, safeJoin(opts.root, ...toSegments(p.localPath)));
+          }
+        },
         timemodified: p.file.timemodified,
       });
       const entry: ManifestEntry = {
@@ -244,6 +339,7 @@ async function syncOne(
         filepath: p.file.caminho,
         filename: p.file.nome,
         timemodified: p.file.timemodified,
+        sha256,
         filesize: bytes,
         localPath: p.localPath,
         syncedAt: now().toISOString(),

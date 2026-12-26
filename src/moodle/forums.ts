@@ -31,32 +31,37 @@ export const forumType = (type: string): string => FORUM_TYPES[type] ?? type;
  * The list is sorted by last post, except pinned discussions which Moodle
  * always returns first; we stop at the first old non-pinned discussion.
  */
-export async function fetchRecentDiscussions(
-  client: MoodleClient,
-  forumId: number,
-  since: number,
-): Promise<ForumDiscussion[]> {
+export async function fetchRecentDiscussions(client: MoodleClient, forumId: number, since: number) {
+  return (await discussionPage(client, forumId, since)).items;
+}
+async function discussionPage(client: MoodleClient, forumId: number, since: number, start = 0) {
+  const seen = new Set<number>();
   const out: ForumDiscussion[] = [];
-  for (let page = 0; page < MAX_PAGES; page++) {
+  for (let page = start; page < start + MAX_PAGES; page++) {
     const { discussions } = await client.call(
       'mod_forum_get_forum_discussions',
       { forumid: forumId, sortorder: SORT_LAST_POST_DESC, page, perpage: PAGE_SIZE },
       ForumDiscussionsResponse,
     );
+    if (discussions.length && discussions.every((d) => seen.has(d.discussion)))
+      return { items: out, repeated: true, next: undefined };
     let reachedOld = false;
     for (const d of discussions) {
+      if (seen.has(d.discussion)) continue;
+      seen.add(d.discussion);
       if (d.timemodified >= since) out.push(d);
       else if (!d.pinned) reachedOld = true;
     }
-    if (reachedOld || discussions.length < PAGE_SIZE) break;
+    if (reachedOld || discussions.length < PAGE_SIZE)
+      return { items: out, repeated: false, next: undefined };
   }
-  return out;
+  return { items: out, repeated: false, next: start + MAX_PAGES };
 }
 
 /** Cached, read-only access to forums. Never calls mod_forum_view_* (which log views). */
 export class ForumService {
   private readonly forumsCache: TtlCache<Forum[]>;
-  private readonly discussionsCache: TtlCache<ForumDiscussion[]>;
+  private readonly discussionsCache: TtlCache<Awaited<ReturnType<typeof discussionPage>>>;
 
   constructor(
     private readonly client: MoodleClient,
@@ -83,10 +88,10 @@ export class ForumService {
       );
   }
 
-  recentDiscussions(forumId: number, since: number, days: number): Promise<ForumDiscussion[]> {
+  recentDiscussions(forumId: number, since: number, days: number, start = 0) {
     // Keyed by window size so different "dias" do not share a truncated list.
-    return this.discussionsCache.getOrLoad(`${forumId}:${days}`, () =>
-      fetchRecentDiscussions(this.client, forumId, since),
+    return this.discussionsCache.getOrLoad(`${forumId}:${days}:${start}`, () =>
+      discussionPage(this.client, forumId, since, start),
     );
   }
 

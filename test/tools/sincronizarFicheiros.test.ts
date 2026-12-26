@@ -148,6 +148,7 @@ describe('summaryText', () => {
       atualizados: [],
       ignorados: [{ ficheiro: 'big.mp4', motivo: '300 MB' }],
       erros: [{ item: 'a.pdf', erro: 'HTTP 404' }],
+      conflitos: [],
       removidos: ['old.pdf'],
       links: 0,
     });
