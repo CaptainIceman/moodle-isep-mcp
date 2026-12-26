@@ -154,7 +154,7 @@ O esquema em `src/database/schema.ts` cria uma base por servidor e aluno. O nome
 - O campo `file_key` identifica cada material pela mesma chave do manifesto de downloads. A primeira sincronização de ficheiros por cadeira importa o JSON anterior e preserva o original. Cada material tem uma cópia local associada a uma pasta. O catálogo pode atualizar `modified_at` sem alterar a versão descarregada (`downloaded_modified` em segundos Unix), a data do download, o caminho ou o SHA-256. A simulação abre a base apenas para leitura.
 - A escrita usa uma transação por categoria e cadeira. Só altera os campos recebidos quando há diferenças. O campo `removed_at` assinala ausências em respostas completas, sem apagar os dados. Numa consulta parcial, os campos indisponíveis de entregas e questionários conservam os últimos valores conhecidos.
 - `sync_status` mantém a última tentativa, o último sucesso, a duração em milissegundos e o número de alterações. Um índice parcial garante apenas um estado global por categoria. O modo automático verifica se passaram sete dias desde a última tentativa completa e repete as categorias em falta na próxima chamada. Cada fórum tem um limite de 1000 discussões por execução. Uma recolha truncada é parcial.
-- `preferences` e `notifications` ficam disponíveis para o agente. O MCP não agenda execuções nem envia notificações.
+- `preferences` e `notifications` ficam disponíveis para o agente. O MCP gera notificações locais durante a sincronização. O agendamento e o envio externo ficam para uma fase posterior.
 
 A versão 6 valida as datas de abertura e fecho e só permite contagens de tentativas nos questionários. Quando o Moodle fornece a última alteração do trabalho, a sincronização guarda-a em `activities.modified_at`. A chave única `event_key` impede notificações repetidas para o mesmo evento. As notificações já lidas usam a data da migração em `read_at`, pois a versão anterior guardava apenas o estado.
 
@@ -168,3 +168,14 @@ A versão 6 valida as datas de abertura e fecho e só permite contagens de tenta
 - `unread_notifications` apresenta as notificações com `read_at` a NULL, das mais recentes para as mais antigas.
 
 A vista `removed_items` reúne os registos com `removed_at` preenchido em seis tabelas através de `UNION ALL`. Cada par `(source, id)` identifica um registo. A ferramenta `listar_removidos` consulta a vista por categoria e cadeira, sem duplicar dados. Uma reposição retira o item da vista.
+
+### Novidades e resumo académico
+
+A versão 7 do esquema mantém as nove tabelas e as cinco vistas. Os triggers em `src/database/triggers.ts` gravam as novidades na tabela `notifications`, na mesma transação que altera o registo. A primeira recolha com sucesso por cadeira e categoria estabelece a referência. As condições dos triggers comparam o estado anterior e o novo para evitar repetições. Cada ocorrência tem uma chave local distinta, incluindo quando um prazo volta a um valor anterior. A data `created_at` corresponde à deteção em UTC.
+
+- `activity_added`, `activity_removed`, `activity_restored` e `deadline_changed` acompanham trabalhos e questionários. O prazo efetivo dá prioridade à prorrogação.
+- `grade_published` e `grade_updated` indicam a publicação e a alteração de uma classificação visível.
+- `material_added` e `material_updated` acompanham ficheiros. Uma mudança do caminho local ou do hash por si só não cria um aviso.
+- `announcement_added` identifica uma nova discussão num fórum de anúncios do tipo `news`. A caixa de notificações oficial do Moodle continua fora da recolha.
+
+As consultas em `src/database/summary.ts` são independentes da apresentação MCP. As ferramentas identificam a conta através de `siteInfo`, que pode exigir ligação ao Moodle. Leem uma transação consistente, sem iniciar outra sincronização. A consulta de novidades permite marcar a página devolvida como lida mediante pedido explícito. O resumo mantém os avisos por ler e usa a hora de Lisboa nos prazos. As janelas são períodos de 24 horas. O resumo exclui dos atrasos as entregas sem estado conhecido e avisa quando a recolha é parcial ou tem mais de 24 horas.

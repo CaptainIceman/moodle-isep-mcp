@@ -36,13 +36,22 @@ Use Node.js 22.13+ or 24 for the optional `sincronizar_dados` tool. The existing
 
 The first sync creates a separate file per Moodle host and account in `%LOCALAPPDATA%/moodle-isep-mcp/databases` or `$XDG_DATA_HOME/moodle-isep-mcp/databases` (default base on Unix is `~/.local/share`). Use `MOODLE_SQLITE_DIR` for another directory or `MOODLE_SQLITE_PATH=off` to disable the tool. These local files are **not encrypted** and can include grades and forum text. Keep them private. The old prototype history file is left untouched. Existing query tools still consult Moodle.
 
-Existing v1–v5 databases migrate transactionally on the next sync. The migration drops the unused course flags for favorites and ignored courses. Assignments and quizzes share `activities` but remain separate sync sources. Each grade references an activity through `activity_id`. Grade items without an associated assignment or quiz get a `manual` activity. A Moodle course total is not assumed to be an official final grade.
+Existing v1–v6 databases migrate transactionally on the next sync. The migration drops the unused course flags for favorites and ignored courses. Assignments and quizzes share `activities` but remain separate sync sources. Each grade references an activity through `activity_id`. Grade items without an associated assignment or quiz get a `manual` activity. A Moodle course total is not assumed to be an official final grade.
 
 The v6 schema stores a grade label only when it differs from its activity. The `course_grades` view resolves the label. The other views cover pending activities, upcoming deadlines (including extensions), unread notifications and removed items. Existing read notifications use migration time for `read_at` because older versions recorded only a flag.
 
 With SQLite enabled, `sincronizar_ficheiros` imports the existing `.moodle-sync.json` per course on the first real file sync and leaves the original in place. The database tracks one local copy per material. Keep a stable download directory. Catalog refreshes preserve the downloaded version and hash. Without SQLite, file sync still uses JSON. Dry runs do not create or migrate a database.
 
 Use `listar_removidos` after syncing to query the SQLite view `removed_items`. For example, `{"categorias":["materials","courses","grades","forums"]}` filters by source. You can also specify `cadeira_id` and pass `proximo_inicio` as `inicio` for the next page. Restored items disappear from the view. The timestamp reflects detection, which can also result from a change in visibility.
+
+### Local updates and academic summary
+
+Run `sincronizar_dados` before using the two local tools. The first successful sync per course and category establishes a baseline. Later changes create local notifications in the same SQLite transaction. The tools use Moodle site info to identify the account, then query SQLite. They report missing or incomplete categories and flag data older than 24 hours.
+
+- `consultar_novidades` returns the newest notifications first. Try `{"cadeira":"ESINF","dias":7,"apenas_nao_lidas":true}`. Filter by `tipo` or pass `depois_id` for newer items. Pass `proximo_antes_id` as `antes_id` for the next page. Only `marcar_como_lidas: true` marks the returned page as read locally.
+- `resumo_academico` accepts `cadeira`, `dias` (default 7) and `limite` (default 5 per section). It separates the next 24 hours from the rest of the window and includes confirmed overdue work, recent grades, course announcements, materials and unread notifications. Totals include items beyond the display limit. Only dated items in SQLite appear in time windows. Use `prazos` for live Moodle calendar events.
+
+These alerts come from observed changes, including posts in announcement forums. The official Moodle notification inbox is not imported. To refresh materials or quizzes between full syncs, include `materials` or `quizzes` in `categorias`. No scheduler is installed.
 
 ### Submissions, grades and quizzes
 

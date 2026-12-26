@@ -20,8 +20,8 @@ export function downloadDatabase(path: string, dryRun: boolean) {
     if (db.prepare('PRAGMA application_id').get()?.application_id !== 1296257106)
       throw new Error('Base de dados incompatível.');
     const version = Number(db.prepare('PRAGMA user_version').get()?.user_version);
-    if (version === 6) return db;
-    if (version < 1 || version > 6) throw new Error('Base de dados incompatível.');
+    if (version === 6 || version === 7) return db;
+    if (version < 1 || version > 7) throw new Error('Base de dados incompatível.');
   } catch (e) {
     db.close();
     throw e;

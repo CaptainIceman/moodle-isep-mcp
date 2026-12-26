@@ -1,10 +1,10 @@
-import { schemaV5 } from '../src/database/schema.js';
+import { schemaV5, schemaV6 } from '../src/database/schema.js';
 function legacyDatabase(path: string) {
   const db = new (process.getBuiltinModule('node:sqlite')!.DatabaseSync)(path);
   db.exec(schemaV5);
   return db;
 }
-import { beforeEach, afterEach, describe, it, expect } from 'vitest';
+import { beforeEach, afterEach, describe, it, expect, vi } from 'vitest';
 import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -295,7 +295,7 @@ INSERT INTO grades(id,course_id,assignment_id,quiz_id,name,grade) VALUES
         semester: 2,
         removed_at: null,
       });
-      expect(next.prepare('PRAGMA user_version').get()?.user_version).toBe(6);
+      expect(next.prepare('PRAGMA user_version').get()?.user_version).toBe(7);
     } finally {
       next.close();
     }
@@ -481,6 +481,168 @@ INSERT INTO grades(id,course_id,assignment_id,quiz_id,name,grade) VALUES
       db.prepare("SELECT status AS submission_status FROM activities WHERE type='assignment'").get()
         ?.submission_status,
     ).toBe('entregue');
+  });
+  it('upgrades v6 in place, preserving read flags and the nine tables and five views', () => {
+    const path = join(dir, 'v6.sqlite');
+    const prior = new (process.getBuiltinModule('node:sqlite')!.DatabaseSync)(path);
+    prior.exec(schemaV6);
+    prior.exec(
+      "INSERT INTO notifications(event_key,type,title,message,created_at,read_at) VALUES('moodle:1','moodle_notification','Notice','N','2026','read')",
+    );
+    prior.close();
+    const file = openDatabase(path);
+    try {
+      expect(file.prepare('PRAGMA user_version').get()?.user_version).toBe(7);
+      expect(file.prepare('SELECT read_at FROM notifications').all()).toEqual([
+        { read_at: 'read' },
+      ]);
+      expect(file.prepare("SELECT name FROM sqlite_schema WHERE type='view'").all()).toHaveLength(
+        5,
+      );
+      expect(file.prepare("SELECT name FROM sqlite_schema WHERE type='table'").all()).toHaveLength(
+        9,
+      );
+      expect(
+        file.prepare("SELECT name FROM sqlite_schema WHERE type='trigger'").all(),
+      ).toHaveLength(10);
+    } finally {
+      file.close();
+    }
+  });
+  it('starts per course and source, records real transitions once, and rolls back failed refreshes', () => {
+    const date = NOW.toISOString();
+    reconcile(
+      db,
+      'courses',
+      null,
+      [
+        { id: 1, fullname: 'Course', shortname: 'C' },
+        { id: 2, fullname: 'Other', shortname: 'O' },
+      ],
+      date,
+    );
+    const row = { name: 'Task', moodle_id: 11, due_date: '2027-01-01' };
+    const count = () =>
+      db
+        .prepare('SELECT type FROM notifications ORDER BY id')
+        .all()
+        .map((r) => r.type);
+    reconcile(db, 'assignments', 1, [row], date, true);
+    reconcile(db, 'assignments', 1, [row, { ...row, moodle_id: 12 }], date);
+    reconcile(db, 'assignments', 2, [row], date);
+    const activity = db
+      .prepare('SELECT id FROM activities WHERE course_id=1 AND moodle_id=11')
+      .get()!.id as number;
+    const grade = { id: 1, activity_id: activity, name: 'Task', grade: null, max_grade: 20 };
+    reconcile(db, 'grades', 1, [grade], date);
+    expect(count()).toEqual([]);
+    const changed = { ...row, extension_date: '2027-01-03' };
+    expect(() =>
+      reconcile(db, 'assignments', 1, [changed, { moodle_id: 13, name: null }], date),
+    ).toThrow();
+    expect(count()).toEqual([]);
+    reconcile(db, 'assignments', 1, [changed], date, true);
+    reconcile(db, 'assignments', 1, [{ ...changed, due_date: '2027-01-02' }], date, true);
+    expect(count()).toEqual(['deadline_changed']);
+    const message = db.prepare('SELECT message FROM notifications').get()?.message;
+    expect(message).toContain('2027-01-01');
+    expect(message).toContain('2027-01-03');
+    reconcile(db, 'assignments', 1, [changed, { ...row, moodle_id: 13 }], date);
+    reconcile(
+      db,
+      'assignments',
+      1,
+      [changed, { ...row, moodle_id: 13 }, { ...row, moodle_id: 12 }],
+      date,
+    );
+    for (const value of [0, 0, 15, 15, null])
+      reconcile(db, 'grades', 1, [{ ...grade, grade: value }], date);
+    expect(count()).toEqual([
+      'deadline_changed',
+      'activity_added',
+      'activity_removed',
+      'activity_restored',
+      'grade_published',
+      'grade_updated',
+    ]);
+  });
+  it('notifies only news forums and catalog changes, ignoring local file metadata', async () => {
+    const { ctx } = await connect(fixture().fetch);
+    await syncDatabase(db, ctx.client, info, {}, NOW);
+    expect(db.prepare('SELECT * FROM notifications').all()).toEqual([]);
+    db.exec(`UPDATE materials SET local_path='local.pdf',sha256='hash';
+ INSERT INTO materials(course_id,file_key,name,file_size,downloaded_modified) VALUES(101,'second','File',10,1);
+ UPDATE materials SET modified_at='1970-01-01T00:00:01.000Z' WHERE file_key='second';
+ UPDATE materials SET modified_at='2026-01-01',file_size=11 WHERE file_key='second';
+ INSERT INTO forums(id,course_id,name,type) VALUES(23,101,'Chat','general');
+ INSERT INTO discussions(id,forum_id,title) VALUES(100,23,'Chat'),(101,22,'Announcement');`);
+    expect(
+      db
+        .prepare('SELECT type FROM notifications ORDER BY id')
+        .all()
+        .map((n) => n.type),
+    ).toEqual(['material_added', 'material_updated', 'announcement_added']);
+  });
+  it('returns a compact local snapshot and only marks the requested page as read', async () => {
+    vi.stubEnv('MOODLE_SQLITE_DIR', dir);
+    try {
+      const { client, ctx } = await connect(fixture().fetch, { now: () => NOW });
+      const tool = (name: string, args: Record<string, unknown> = {}) =>
+        client.callTool({ name, arguments: args });
+      expect((await tool('resumo_academico')).isError).toBe(true);
+      const file = openDatabase(accountPath(ctx.config.moodleUrl, 4242));
+      try {
+        await syncDatabase(file, ctx.client, info, {}, NOW);
+        file.exec(`UPDATE activities SET status='entregue',submitted_at='2026-11-16' WHERE type='assignment';
+ INSERT INTO activities(course_id,type,name,status,due_date) VALUES
+ (101,'test','Late','por_entregar','2026-11-16T12:00:00Z'),
+ (101,'test','Unknown',NULL,'2026-11-16T12:00:00Z'),
+ (101,'test','Soon','rascunho','2026-11-17T14:00:00Z'),
+ (101,'test','Boundary','por_entregar','2026-11-18T10:00:00Z');
+ UPDATE grades SET grade=16,graded_at='2026-11-17T09:00:00Z' WHERE id=17;
+ UPDATE materials SET modified_at='2026-11-16T09:00:00Z';
+ UPDATE discussions SET created_at='2026-11-16T09:00:00Z';`);
+      } finally {
+        file.close();
+      }
+      const summary = await tool('resumo_academico', { cadeira: '101', limite: 1 });
+      expect(summary.isError, textOf(summary)).toBeFalsy();
+      expect(summary.structuredContent).toMatchObject({
+        resultados_parciais: false,
+        dados_desatualizados: false,
+        proximas_24h: { total: 1, itens: [{ nome: 'Soon' }] },
+        proximos_dias: { total: 1, itens: [{ nome: 'Boundary' }] },
+        em_atraso: { total: 1, itens: [{ nome: 'Late' }] },
+        notas_recentes: { itens: [{ nota: 16 }] },
+        materiais_recentes: { total: 1 },
+        avisos: { total: 1 },
+        nao_lidas: 2,
+      });
+      expect(textOf(summary)).toContain('Soon');
+      const page = await tool('consultar_novidades', { limite: 1, apenas_nao_lidas: true });
+      expect(page.structuredContent).toMatchObject({
+        novidades: [{ id: 2, type: 'material_updated', read_at: null }],
+        proximo_antes_id: 2,
+      });
+      const next = await tool('consultar_novidades', {
+        antes_id: 2,
+        marcar_como_lidas: true,
+        tipo: 'grade_updated',
+      });
+      expect(next.structuredContent).toMatchObject({
+        novidades: [{ id: 1, read_at: NOW.toISOString() }],
+        proximo_antes_id: null,
+      });
+      expect(
+        (await tool('consultar_novidades', { apenas_nao_lidas: true })).structuredContent,
+      ).toMatchObject({ novidades: [{ id: 2 }] });
+      expect((await tool('consultar_novidades', { depois_id: 2 })).structuredContent).toMatchObject(
+        { novidades: [] },
+      );
+      expect((await tool('resumo_academico')).structuredContent).toMatchObject({ nao_lidas: 1 });
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
   it('creates an independent file for each account and exposes the MCP tool', async () => {
     const prev = process.env.MOODLE_SQLITE_DIR;

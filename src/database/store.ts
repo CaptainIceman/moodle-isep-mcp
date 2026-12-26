@@ -1,3 +1,4 @@
+import { migrateV6 } from './triggers.js';
 import { mkdirSync, openSync, closeSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, dirname } from 'node:path';
@@ -56,7 +57,9 @@ export function openDatabase(path: string) {
       db.exec(migrateV5);
       if (db.prepare('PRAGMA foreign_key_check').get())
         throw new Error('Invalid migrated references');
-    } else if (version !== 6 || app !== 1296257106) throw new Error('Base de dados incompatível.');
+    } else if ((version !== 6 && version !== 7) || app !== 1296257106)
+      throw new Error('Base de dados incompatível.');
+    if (version !== 0 && version !== 7) db.exec(migrateV6);
     db.exec('COMMIT');
     return db;
   } catch (error) {

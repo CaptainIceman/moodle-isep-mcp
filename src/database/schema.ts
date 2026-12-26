@@ -1,3 +1,4 @@
+import { migrateV6 } from './triggers.js';
 const activityTables = `CREATE TABLE activities (
  id INTEGER PRIMARY KEY,
  course_id INTEGER NOT NULL REFERENCES courses(id),
@@ -253,4 +254,5 @@ CREATE VIEW course_grades AS
  FROM grades g JOIN activities a ON a.id=g.activity_id JOIN courses c ON c.id=a.course_id
  WHERE g.removed_at IS NULL AND a.removed_at IS NULL AND c.removed_at IS NULL;
 PRAGMA user_version=6;`;
-export const schema = schemaV5 + migrateV5;
+export const schemaV6 = schemaV5 + migrateV5;
+export const schema = schemaV6 + migrateV6;

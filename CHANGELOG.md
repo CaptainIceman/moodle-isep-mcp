@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- SQLite v7 triggers for local updates and two MCP tools, `consultar_novidades` and `resumo_academico`, with per-course filters and sync coverage warnings.
+
 - Separate [SQLite views diagram](docs/vistas.svg), pending activities, upcoming deadlines, course grades and unread notifications.
 - SQLite v6 imports legacy file manifests, tracks sync duration and changes, validates activities, deduplicates notification keys and preserves distinct grade labels.
 - SQLite view `removed_items` and MCP tool `listar_removidos` for current removals across six sources.
