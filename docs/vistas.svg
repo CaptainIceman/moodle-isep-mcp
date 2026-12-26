@@ -1,15 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1260" height="925" viewBox="0 0 1260 925" role="img" aria-labelledby="title">
-<title id="title">Moodle ISEP · Vistas SQLite</title>
+<svg xmlns="http://www.w3.org/2000/svg" width="1260" height="925" viewBox="0 0 1260 925" xml:lang="en" role="img" aria-labelledby="title">
+<title id="title">Moodle ISEP · SQLite views</title>
 <style>text{font-family:Arial,sans-serif;fill:#162c3f}.field{font-family:Consolas,monospace;font-size:17px}.head{font-size:21px;font-weight:bold}.small{font-size:16px;fill:#365b61}</style>
 <rect width="100%" height="100%" fill="#f7f8fa"/>
-<text x="40" y="52" font-size="30" font-weight="bold">Moodle ISEP  /  Vistas SQLite</text>
-<text x="40" y="84" class="small">Cada vista consulta os dados atuais. As fontes aparecem no fundo de cada bloco.</text>
-<text x="1220" y="52" text-anchor="end" class="head">5 VISTAS</text>
+<text x="40" y="52" font-size="30" font-weight="bold">Moodle ISEP  /  SQLite views</text>
+<text x="40" y="84" class="small">Each view queries the current data. Its sources appear at the bottom of the card.</text>
+<text x="1220" y="52" text-anchor="end" class="head">5 VIEWS</text>
 <g transform="translate(40 120)">
  <rect width="370" height="370" rx="12" fill="#fff" stroke="#226b68"/>
  <path d="M1 78 V12 Q1 1 12 1 H358 Q369 1 369 12 V78Z" fill="#d9f1ee"/>
  <text x="20" y="32" class="head">pending_activities</text>
- <text x="20" y="60" class="small">Atividades por concluir</text>
+ <text x="20" y="60" class="small">Pending activities</text>
  <text x="20" y="104" class="field">id</text><text x="20" y="129" class="field">course_id</text><text x="20" y="154" class="field">type</text><text x="20" y="179" class="field">name</text><text x="20" y="204" class="field">status</text><text x="20" y="229" class="field">opens_at</text><text x="20" y="254" class="field">deadline</text>
  <path d="M20 302 H350" stroke="#aed5d1"/>
  <text x="20" y="330" class="small">activities · courses</text>
@@ -18,7 +18,7 @@
  <rect width="370" height="370" rx="12" fill="#fff" stroke="#226b68"/>
  <path d="M1 78 V12 Q1 1 12 1 H358 Q369 1 369 12 V78Z" fill="#d9f1ee"/>
  <text x="20" y="32" class="head">upcoming_deadlines</text>
- <text x="20" y="60" class="small">Prazos futuros por ordem de data</text>
+ <text x="20" y="60" class="small">Upcoming deadlines in date order</text>
  <text x="20" y="104" class="field">id</text><text x="20" y="129" class="field">course_id</text><text x="20" y="154" class="field">type</text><text x="20" y="179" class="field">name</text><text x="20" y="204" class="field">status</text><text x="20" y="229" class="field">opens_at</text><text x="20" y="254" class="field">deadline</text>
  <path d="M20 302 H350" stroke="#aed5d1"/>
  <text x="20" y="330" class="small">pending_activities</text>
@@ -27,7 +27,7 @@
  <rect width="370" height="370" rx="12" fill="#fff" stroke="#226b68"/>
  <path d="M1 78 V12 Q1 1 12 1 H358 Q369 1 369 12 V78Z" fill="#d9f1ee"/>
  <text x="20" y="32" class="head">course_grades</text>
- <text x="20" y="60" class="small">Notas por cadeira e atividade</text>
+ <text x="20" y="60" class="small">Grades by course and activity</text>
  <text x="20" y="104" class="field">course_id</text><text x="20" y="129" class="field">id</text><text x="20" y="154" class="field">activity_id</text><text x="20" y="179" class="field">name</text><text x="20" y="204" class="field">grade</text><text x="20" y="229" class="field">max_grade</text><text x="20" y="254" class="field">weight</text><text x="20" y="279" class="field">graded_at</text>
  <path d="M20 302 H350" stroke="#aed5d1"/>
  <text x="20" y="330" class="small">grades · activities · courses</text>
@@ -36,7 +36,7 @@
  <rect width="370" height="370" rx="12" fill="#fff" stroke="#226b68"/>
  <path d="M1 78 V12 Q1 1 12 1 H358 Q369 1 369 12 V78Z" fill="#d9f1ee"/>
  <text x="20" y="32" class="head">unread_notifications</text>
- <text x="20" y="60" class="small">Notificações por ler</text>
+ <text x="20" y="60" class="small">Unread notifications</text>
  <text x="20" y="104" class="field">id</text><text x="20" y="129" class="field">course_id</text><text x="20" y="154" class="field">type</text><text x="20" y="179" class="field">title</text><text x="20" y="204" class="field">message</text><text x="20" y="229" class="field">created_at</text><text x="20" y="254" class="field">sent_at</text>
  <path d="M20 302 H350" stroke="#aed5d1"/>
  <text x="20" y="330" class="small">notifications</text>
@@ -45,7 +45,7 @@
  <rect width="370" height="370" rx="12" fill="#fff" stroke="#226b68"/>
  <path d="M1 78 V12 Q1 1 12 1 H358 Q369 1 369 12 V78Z" fill="#d9f1ee"/>
  <text x="20" y="32" class="head">removed_items</text>
- <text x="20" y="60" class="small">Remoções detetadas na sincronização</text>
+ <text x="20" y="60" class="small">Items marked as removed during sync</text>
  <text x="20" y="104" class="field">source</text><text x="20" y="129" class="field">id</text><text x="20" y="154" class="field">course_id</text><text x="20" y="179" class="field">name</text><text x="20" y="204" class="field">removed_at</text>
  <path d="M20 302 H350" stroke="#aed5d1"/>
  <text x="20" y="330" class="small">courses · activities · grades · materials</text><text x="20" y="352" class="small">forums · discussions</text>

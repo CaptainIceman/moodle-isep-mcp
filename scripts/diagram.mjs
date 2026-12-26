@@ -53,14 +53,14 @@ const routes = {
   ],
 };
 const svg = [
-  `<svg xmlns="http://www.w3.org/2000/svg" width="1760" height="1380" viewBox="0 0 1760 1380" role="img" aria-labelledby="title">
-<title id="title">Moodle ISEP • Modelo relacional SQLite</title>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="1760" height="1380" viewBox="0 0 1760 1380" xml:lang="en" role="img" aria-labelledby="title">
+<title id="title">Moodle ISEP • SQLite relational model</title>
 <style>text{font-family:Arial,sans-serif;fill:#162c3f}.field{font-family:Consolas,monospace;font-size:15px}.key{font-size:12px;font-weight:bold;fill:#95520b}.type{font-size:13px;fill:#485661}.head{font-size:19px;font-weight:bold}.small{font-size:15px;fill:#455767}</style>
 <rect width="100%" height="100%" fill="#f7f8fa"/>
-<text x="40" y="52" font-size="30" font-weight="bold">Moodle ISEP  /  Modelo relacional</text>
-<text x="40" y="79" class="small">SQLite   ·   Uma base de dados por aluno   ·   Datas em TEXT (ISO 8601)   ·   downloaded_modified em segundos Unix</text>
-<text x="1720" y="53" text-anchor="end" font-size="18" font-weight="bold">${Object.keys(coords).length} TABELAS   /   ${Object.keys(routes).length} RELAÇÕES</text>
-<text x="1720" y="79" text-anchor="end" class="small">PK   Chave primária     FK   Chave estrangeira     U   Único     ?   Aceita NULL</text>`,
+<text x="40" y="52" font-size="30" font-weight="bold">Moodle ISEP  /  Relational model</text>
+<text x="40" y="79" class="small">SQLite   ·   One database per student   ·   Dates stored as ISO 8601 text   ·   downloaded_modified in Unix seconds</text>
+<text x="1720" y="53" text-anchor="end" font-size="18" font-weight="bold">${Object.keys(coords).length} TABLES   /   ${Object.keys(routes).length} RELATIONSHIPS</text>
+<text x="1720" y="79" text-anchor="end" class="small">PK   Primary key     FK   Foreign key     U   Unique     ?   Nullable</text>`,
 ];
 function marker([x, y], [a, b], kind) {
   const angle = (Math.atan2(b - y, a - x) * 180) / Math.PI;
@@ -118,11 +118,11 @@ for (const { name } of tables) {
   boxes.push('</g>');
 }
 assert.equal(seen.size, Object.keys(routes).length);
-svg.push(...boxes, `<text x="40" y="990" class="head">Cardinalidade</text>`);
+svg.push(...boxes, `<text x="40" y="990" class="head">Cardinality</text>`);
 for (const [i, [kind, label]] of [
-  ['one', 'Exatamente um'],
-  ['optional', 'Zero ou um'],
-  ['many', 'Zero ou vários'],
+  ['one', 'Exactly one'],
+  ['optional', 'Zero or one'],
+  ['many', 'Zero or more'],
 ].entries()) {
   const y = 1025 + 34 * i;
   svg.push(
@@ -131,21 +131,21 @@ for (const [i, [kind, label]] of [
     `<text x="125" y="${y + 5}" class="small">${label}</text>`,
   );
 }
-svg.push(`<text x="40" y="1270" class="head">Tipos de atividade</text>
+svg.push(`<text x="40" y="1270" class="head">Activity types</text>
 <text x="40" y="1306" class="small">assignment · quiz · exam · test · presentation · manual</text>
-<text x="40" y="1336" class="small">A combinação de course_id, type e moodle_id identifica uma atividade importada.</text>
-<text x="940" y="1260" class="head">Regras de integridade</text>
-<text x="940" y="1296" class="small">Cada nota pertence a uma atividade. A atividade identifica a cadeira.</text>
-<text x="940" y="1326" class="small">Em sync_status, cada categoria tem um registo por cadeira e, no máximo, um registo global.</text>
-<text x="940" y="1356" class="small">As preferências aplicam-se à base de dados inteira.</text></svg>`);
+<text x="40" y="1336" class="small">Together, course_id, type and moodle_id identify an imported activity.</text>
+<text x="940" y="1260" class="head">Integrity constraints</text>
+<text x="940" y="1296" class="small">Each grade belongs to an activity, which identifies the course.</text>
+<text x="940" y="1326" class="small">Each source in sync_status has at most one record per course and one global record.</text>
+<text x="940" y="1356" class="small">Preferences apply to the entire database.</text></svg>`);
 const definitions = [
-  ['pending_activities', 'Atividades por concluir', 'activities · courses'],
-  ['upcoming_deadlines', 'Prazos futuros por ordem de data', 'pending_activities'],
-  ['course_grades', 'Notas por cadeira e atividade', 'grades · activities · courses'],
-  ['unread_notifications', 'Notificações por ler', 'notifications'],
+  ['pending_activities', 'Pending activities', 'activities · courses'],
+  ['upcoming_deadlines', 'Upcoming deadlines in date order', 'pending_activities'],
+  ['course_grades', 'Grades by course and activity', 'grades · activities · courses'],
+  ['unread_notifications', 'Unread notifications', 'notifications'],
   [
     'removed_items',
-    'Remoções detetadas na sincronização',
+    'Items marked as removed during sync',
     'courses · activities · grades · materials',
     'forums · discussions',
   ],
@@ -153,13 +153,13 @@ const definitions = [
 const names = db.prepare("SELECT name FROM sqlite_schema WHERE type='view'").all();
 assert.deepEqual(names.map((v) => v.name).sort(), definitions.map(([name]) => name).sort());
 const views = [
-  `<svg xmlns="http://www.w3.org/2000/svg" width="1260" height="925" viewBox="0 0 1260 925" role="img" aria-labelledby="title">
-<title id="title">Moodle ISEP · Vistas SQLite</title>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="1260" height="925" viewBox="0 0 1260 925" xml:lang="en" role="img" aria-labelledby="title">
+<title id="title">Moodle ISEP · SQLite views</title>
 <style>text{font-family:Arial,sans-serif;fill:#162c3f}.field{font-family:Consolas,monospace;font-size:17px}.head{font-size:21px;font-weight:bold}.small{font-size:16px;fill:#365b61}</style>
 <rect width="100%" height="100%" fill="#f7f8fa"/>
-<text x="40" y="52" font-size="30" font-weight="bold">Moodle ISEP  /  Vistas SQLite</text>
-<text x="40" y="84" class="small">Cada vista consulta os dados atuais. As fontes aparecem no fundo de cada bloco.</text>
-<text x="1220" y="52" text-anchor="end" class="head">${names.length} VISTAS</text>`,
+<text x="40" y="52" font-size="30" font-weight="bold">Moodle ISEP  /  SQLite views</text>
+<text x="40" y="84" class="small">Each view queries the current data. Its sources appear at the bottom of the card.</text>
+<text x="1220" y="52" text-anchor="end" class="head">${names.length} VIEWS</text>`,
 ];
 for (const [i, [name, label, ...sources]] of definitions.entries()) {
   const fields = db.prepare('SELECT name FROM pragma_table_info(?)').all(name);
