@@ -1,3 +1,4 @@
+import { registerDatabase } from './tools/database.js';
 import { registerAcademic } from './tools/academic.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { Config } from './config.js';
@@ -48,5 +49,6 @@ export function createServer(ctx: ToolContext): McpServer {
   registerDiscussoesRecentes(server, ctx);
   registerLerDiscussao(server, ctx);
   registerAcademic(server, ctx);
+  registerDatabase(server, ctx);
   return server;
 }

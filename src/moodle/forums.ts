@@ -34,15 +34,21 @@ export const forumType = (type: string): string => FORUM_TYPES[type] ?? type;
 export async function fetchRecentDiscussions(client: MoodleClient, forumId: number, since: number) {
   return (await discussionPage(client, forumId, since)).items;
 }
-async function discussionPage(client: MoodleClient, forumId: number, since: number, start = 0) {
+export async function discussionPage(
+  client: MoodleClient,
+  forumId: number,
+  since: number,
+  start = 0,
+) {
   const seen = new Set<number>();
   const out: ForumDiscussion[] = [];
   for (let page = start; page < start + MAX_PAGES; page++) {
-    const { discussions } = await client.call(
+    const { discussions, warnings } = await client.call(
       'mod_forum_get_forum_discussions',
       { forumid: forumId, sortorder: SORT_LAST_POST_DESC, page, perpage: PAGE_SIZE },
       ForumDiscussionsResponse,
     );
+    if (warnings?.length) throw new Error('Consulta incompleta do fórum');
     if (discussions.length && discussions.every((d) => seen.has(d.discussion)))
       return { items: out, repeated: true, next: undefined };
     let reachedOld = false;

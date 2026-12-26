@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Per-account relational SQLite storage with selective and weekly reconciliation via `sincronizar_dados`, per-course sync status and a [generated schema diagram](docs/modelo-relacional.svg).
+
 ## [0.2.0] - 2026-11-17
 
 Read-only access to course forums.

@@ -143,3 +143,15 @@ Com fixtures inventadas e um `fetch` simulado nos testes unitários, e com um "M
 
 **10. O que mudarias ou acrescentarias numa versão 2?**
 Pesquisa semântica (RAG) sobre a pasta sincronizada, para perguntas como "onde é que os slides explicam a pilha em RISC-V?". E sincronização agendada com notificação de ficheiros novos. Também reveria o limite de 2 pedidos/s com dados reais de utilização, porque a primeira sincronização completa é lenta.
+
+## Base de dados local
+
+![Diagrama entidade-relação das dez tabelas](docs/modelo-relacional.svg)
+
+O esquema em `src/database/schema.ts` cria uma base por servidor e aluno. O nome do ficheiro usa o domínio, a porta quando explícita e o identificador do Moodle. As credenciais ficam de fora. Para atualizar o diagrama, executar `npm run build` e `node scripts/diagram.mjs` com Node.js 24. O gerador lê as colunas, tipos, chaves e nulabilidade diretamente de uma base temporária em memória.
+
+- O identificador do Moodle identifica a atividade e o item de avaliação. Uma nota pode referir um trabalho ou um questionário da mesma cadeira. Uma nota manual pode não ter nenhuma destas referências.
+- O campo `file_key` identifica cada material pela mesma chave do manifesto de downloads. A sincronização de dados consulta o manifesto sem descarregar ficheiros.
+- A escrita usa uma transação por categoria e cadeira. Só altera os campos recebidos quando há diferenças. O campo `removed_at` assinala ausências em respostas completas, sem apagar os dados. Numa consulta parcial, os campos indisponíveis de entregas e questionários conservam os últimos valores conhecidos.
+- `sync_status` mantém a última tentativa e o último sucesso. Um índice parcial garante apenas um estado global por categoria. O modo automático verifica se passaram sete dias desde a última tentativa completa e repete as categorias em falta na próxima chamada. Cada fórum tem um limite de 1000 discussões por execução. Uma recolha truncada é parcial.
+- `preferences` e `notifications` ficam disponíveis para o agente. O MCP não agenda execuções nem envia notificações.

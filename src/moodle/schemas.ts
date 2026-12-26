@@ -39,12 +39,15 @@ export const Assignment = z.object({
   course: z.number().int(),
   name: z.string(),
   // 0 = not set
+  intro: z.string().nullish(),
+  allowsubmissionsfromdate: z.number().int().nullish(),
   duedate: z.number().int().default(0),
   cutoffdate: z.number().int().default(0),
 });
 export type Assignment = z.infer<typeof Assignment>;
 
 export const AssignmentsResponse = z.object({
+  warnings: z.array(z.unknown()).optional(),
   courses: z.array(CourseRef.extend({ assignments: z.array(Assignment).default([]) })),
 });
 export type AssignmentsResponse = z.infer<typeof AssignmentsResponse>;
@@ -132,6 +135,7 @@ export const ForumDiscussion = z.object({
 export type ForumDiscussion = z.infer<typeof ForumDiscussion>;
 
 export const ForumDiscussionsResponse = z.object({
+  warnings: z.array(z.unknown()).optional(),
   discussions: z.array(ForumDiscussion),
 });
 

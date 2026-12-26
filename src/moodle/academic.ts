@@ -85,7 +85,15 @@ export async function submissionStates(
       estado === 'desconhecido' || !deadline || !reference ? null : reference > deadline;
     return { estado, atrasado, prazo: iso(deadline), prorrogacao: iso(extension) };
   };
-  return { state, effectiveDate };
+  return {
+    state,
+    effectiveDate,
+    submittedAt: (key: number) => {
+      const last = attempts.get(key);
+      const t = (last?.teamsubmission ?? last?.submission)?.timemodified;
+      return t ? new Date(t * 1000).toISOString() : null;
+    },
+  };
 }
 
 const Mark = z.object({
@@ -95,7 +103,7 @@ const Mark = z.object({
   gradeishidden: z.boolean().optional(),
   hidden: z.boolean().optional(),
 });
-const GradeItems = z.object({
+export const GradeItems = z.object({
   warnings,
   usergrades: z.array(
     z.object({
@@ -103,6 +111,13 @@ const GradeItems = z.object({
       courseid: id,
       gradeitems: z.array(
         Mark.extend({
+          id: id.optional(),
+          itemmodule: z.string().nullish(),
+          iteminstance: id.nullish(),
+          graderaw: z.number().nullish(),
+          grademax: z.number().nullish(),
+          weightraw: z.number().nullish(),
+          gradedategraded: time.nullish(),
           itemname: z.string().nullish(),
           itemtype: z.string().optional(),
           gradeformatted: z.string().nullish(),
@@ -117,7 +132,7 @@ const Overview = z.object({
     Mark.extend({ courseid: id, grade: z.union([z.string(), z.number()]).nullish() }),
   ),
 });
-function visibleMark(item: z.infer<typeof Mark>, value: string | number | null | undefined) {
+export function visibleMark(item: z.infer<typeof Mark>, value: string | number | null | undefined) {
   if (
     item.itemhidden ||
     item.gradehiddenbydate ||
@@ -205,10 +220,12 @@ export async function quizzes(
   info: SiteInfo,
   courseid: number,
   quizId?: number,
+  cachedSections?: z.infer<typeof CourseContents>,
 ) {
   requireFunction(info, 'mod_quiz_get_user_attempts');
   requireFunction(info, 'core_course_get_contents');
-  const sections = await client.call('core_course_get_contents', { courseid }, CourseContents);
+  const sections =
+    cachedSections ?? (await client.call('core_course_get_contents', { courseid }, CourseContents));
   const modules = sections
     .filter((s) => s.uservisible)
     .flatMap((s) => s.modules)

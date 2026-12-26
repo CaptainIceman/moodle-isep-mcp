@@ -17,3 +17,7 @@ MoodleISEP/
 .idea/
 .vscode/
 *.log
+
+# Local academic data and SQLite journals
+*.sqlite
+*.sqlite-*
