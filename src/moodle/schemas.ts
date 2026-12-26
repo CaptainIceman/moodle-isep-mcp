@@ -40,6 +40,7 @@ export const Assignment = z.object({
   name: z.string(),
   // 0 = not set
   intro: z.string().nullish(),
+  timemodified: z.number().int().nullish(),
   allowsubmissionsfromdate: z.number().int().nullish(),
   duedate: z.number().int().default(0),
   cutoffdate: z.number().int().default(0),

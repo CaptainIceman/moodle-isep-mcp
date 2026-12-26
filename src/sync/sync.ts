@@ -1,3 +1,4 @@
+import { downloadDatabase, readDownloads, saveDownloads } from '../database/downloads.js';
 import { mkdir, lstat, readdir, rename, rmdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -16,7 +17,7 @@ import {
   publishNew,
 } from './downloader.js';
 import {
-  type Manifest,
+  type DownloadState,
   type ManifestEntry,
   decide,
   loadManifest,
@@ -36,6 +37,7 @@ import {
 export const MAX_CONCURRENT_DOWNLOADS = 2;
 
 export interface SyncOptions {
+  databasePath?: string;
   root: string;
   maxFileBytes: number;
   dryRun: boolean;
@@ -134,33 +136,46 @@ async function syncLocked(client: MoodleClient, courses: CourseSummary[], opts: 
   };
   const folders = assignCourseFolders(opts.allCourses.length ? opts.allCourses : courses);
 
-  const manifest = await loadManifest(opts.root);
+  const db = opts.databasePath ? downloadDatabase(opts.databasePath, opts.dryRun) : undefined;
+  try {
+    const state = db
+      ? { db, manifest: await readDownloads(db, opts.root, courses) }
+      : { db: undefined, manifest: await loadManifest(opts.root) };
+    const manifest = state.manifest;
+    const persist = async (course: CourseSummary) => {
+      if (opts.dryRun) return;
+      if (!state.db) await saveManifest(opts.root, state.manifest);
+      else saveDownloads(state.db, opts.root, course, manifest, now().toISOString());
+    };
 
-  for (const [index, course] of courses.entries()) {
-    await opts.onProgress?.(index, courses.length, `A sincronizar ${course.shortname}`);
-    const courseDir = folders.get(course.id) ?? courseFolderName(course.shortname);
-    try {
-      await syncOne(client, course, courseDir, manifest, summary, opts, now);
-    } catch (e) {
-      if (e instanceof TokenInvalidError) {
-        if (!opts.dryRun) await saveManifest(opts.root, manifest);
-        throw e;
+    for (const [index, course] of courses.entries()) {
+      await opts.onProgress?.(index, courses.length, `A sincronizar ${course.shortname}`);
+      const courseDir = folders.get(course.id) ?? courseFolderName(course.shortname);
+      try {
+        await syncOne(client, course, courseDir, manifest, summary, opts, now);
+      } catch (e) {
+        if (e instanceof TokenInvalidError) {
+          await persist(course);
+          throw e;
+        }
+        summary.erros.push({ item: course.shortname, erro: redactError(e) });
+        logger.warn('sync failed for course', { course: course.id, error: redactError(e) });
+        continue;
       }
-      summary.erros.push({ item: course.shortname, erro: redactError(e) });
-      logger.warn('sync failed for course', { course: course.id, error: redactError(e) });
-      continue;
+      await persist(course);
     }
-    if (!opts.dryRun) await saveManifest(opts.root, manifest);
+    await opts.onProgress?.(courses.length, courses.length, 'Concluído');
+    return summary;
+  } finally {
+    db?.close();
   }
-  await opts.onProgress?.(courses.length, courses.length, 'Concluído');
-  return summary;
 }
 
 async function syncOne(
   client: MoodleClient,
   course: CourseSummary,
   courseDir: string,
-  manifest: Manifest,
+  manifest: DownloadState,
   summary: SyncSummary,
   opts: SyncOptions,
   now: () => Date,
@@ -361,7 +376,7 @@ async function syncOne(
 
   if (opts.dryRun) {
     // Report what would be marked, without touching the manifest.
-    const copy: Manifest = structuredClone(manifest);
+    const copy: DownloadState = structuredClone(manifest);
     summary.removidos.push(...markRemoved(copy, course.id, seen));
   } else {
     summary.removidos.push(...markRemoved(manifest, course.id, seen));

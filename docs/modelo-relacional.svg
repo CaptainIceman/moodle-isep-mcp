@@ -1,87 +1,58 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1760" height="1320" viewBox="0 0 1760 1320" role="img" aria-labelledby="title">
+<svg xmlns="http://www.w3.org/2000/svg" width="1760" height="1380" viewBox="0 0 1760 1380" role="img" aria-labelledby="title">
 <title id="title">Moodle ISEP • Modelo relacional SQLite</title>
 <style>text{font-family:Arial,sans-serif;fill:#162c3f}.field{font-family:Consolas,monospace;font-size:15px}.key{font-size:12px;font-weight:bold;fill:#95520b}.type{font-size:13px;fill:#485661}.head{font-size:19px;font-weight:bold}.small{font-size:15px;fill:#455767}</style>
 <rect width="100%" height="100%" fill="#f7f8fa"/>
 <text x="40" y="52" font-size="30" font-weight="bold">Moodle ISEP  /  Modelo relacional</text>
-<text x="40" y="79" class="small">SQLite   ·   Uma base de dados por aluno   ·   Datas em TEXT (ISO 8601)   ·   Booleanos em INTEGER (0 ou 1)</text>
-<text x="1720" y="53" text-anchor="end" font-size="18" font-weight="bold">10 TABELAS   /   10 RELAÇÕES</text>
+<text x="40" y="79" class="small">SQLite   ·   Uma base de dados por aluno   ·   Datas em TEXT (ISO 8601)   ·   downloaded_modified em segundos Unix</text>
+<text x="1720" y="53" text-anchor="end" font-size="18" font-weight="bold">9 TABELAS   /   7 RELAÇÕES</text>
 <text x="1720" y="79" text-anchor="end" class="small">PK   Chave primária     FK   Chave estrangeira     U   Único     ?   Aceita NULL</text>
-<polyline points="820,205 875,205 875,475 940,475" fill="none" stroke="#38556b" stroke-width="2" stroke-linejoin="round"/>
-<g transform="translate(820 205) rotate(0)" stroke="#38556b" stroke-width="2" fill="#f7f8fa"><path fill="none" d="M0 -9 L15 0 L0 9"/><circle cx="23" cy="0" r="6"/></g>
-<g transform="translate(940 475) rotate(180)" stroke="#38556b" stroke-width="2" fill="#f7f8fa"><path d="M8 -9 V9"/><path d="M17 -9 V9"/></g>
-<polyline points="820,800 875,800 875,640 940,640" fill="none" stroke="#38556b" stroke-width="2" stroke-linejoin="round"/>
-<g transform="translate(820 800) rotate(0)" stroke="#38556b" stroke-width="2" fill="#f7f8fa"><path fill="none" d="M0 -9 L15 0 L0 9"/><circle cx="23" cy="0" r="6"/></g>
-<g transform="translate(940 640) rotate(180)" stroke="#38556b" stroke-width="2" fill="#f7f8fa"><path d="M8 -9 V9"/><path d="M17 -9 V9"/></g>
-<polyline points="370,640 410,640 410,800 490,800" fill="none" stroke="#38556b" stroke-width="2" stroke-linejoin="round"/>
-<g transform="translate(370 640) rotate(0)" stroke="#38556b" stroke-width="2" fill="#f7f8fa"><path fill="none" d="M0 -9 L15 0 L0 9"/><circle cx="23" cy="0" r="6"/></g>
-<g transform="translate(490 800) rotate(180)" stroke="#38556b" stroke-width="2" fill="#f7f8fa"><path d="M8 -9 V9"/><circle cx="23" cy="0" r="6"/></g>
-<polyline points="370,510 410,510 410,205 490,205" fill="none" stroke="#38556b" stroke-width="2" stroke-linejoin="round"/>
-<g transform="translate(370 510) rotate(0)" stroke="#38556b" stroke-width="2" fill="#f7f8fa"><path fill="none" d="M0 -9 L15 0 L0 9"/><circle cx="23" cy="0" r="6"/></g>
-<g transform="translate(490 205) rotate(180)" stroke="#38556b" stroke-width="2" fill="#f7f8fa"><path d="M8 -9 V9"/><circle cx="23" cy="0" r="6"/></g>
-<polyline points="370,575 940,575" fill="none" stroke="#38556b" stroke-width="2" stroke-linejoin="round"/>
-<g transform="translate(370 575) rotate(0)" stroke="#38556b" stroke-width="2" fill="#f7f8fa"><path fill="none" d="M0 -9 L15 0 L0 9"/><circle cx="23" cy="0" r="6"/></g>
-<g transform="translate(940 575) rotate(180)" stroke="#38556b" stroke-width="2" fill="#f7f8fa"><path d="M8 -9 V9"/><path d="M17 -9 V9"/></g>
+<polyline points="820,480 940,480" fill="none" stroke="#38556b" stroke-width="2" stroke-linejoin="round"/>
+<g transform="translate(820 480) rotate(0)" stroke="#38556b" stroke-width="2" fill="#f7f8fa"><path fill="none" d="M0 -9 L15 0 L0 9"/><circle cx="23" cy="0" r="6"/></g>
+<g transform="translate(940 480) rotate(180)" stroke="#38556b" stroke-width="2" fill="#f7f8fa"><path d="M8 -9 V9"/><path d="M17 -9 V9"/></g>
 <polyline points="1390,240 1315,240 1315,465 1270,465" fill="none" stroke="#38556b" stroke-width="2" stroke-linejoin="round"/>
 <g transform="translate(1390 240) rotate(180)" stroke="#38556b" stroke-width="2" fill="#f7f8fa"><path fill="none" d="M0 -9 L15 0 L0 9"/><circle cx="23" cy="0" r="6"/></g>
 <g transform="translate(1270 465) rotate(0)" stroke="#38556b" stroke-width="2" fill="#f7f8fa"><path d="M8 -9 V9"/><path d="M17 -9 V9"/></g>
-<polyline points="1105,920 1105,682" fill="none" stroke="#38556b" stroke-width="2" stroke-linejoin="round"/>
-<g transform="translate(1105 920) rotate(-90)" stroke="#38556b" stroke-width="2" fill="#f7f8fa"><path fill="none" d="M0 -9 L15 0 L0 9"/><circle cx="23" cy="0" r="6"/></g>
-<g transform="translate(1105 682) rotate(90)" stroke="#38556b" stroke-width="2" fill="#f7f8fa"><path d="M8 -9 V9"/><path d="M17 -9 V9"/></g>
-<polyline points="820,1065 940,1065" fill="none" stroke="#38556b" stroke-width="2" stroke-linejoin="round"/>
-<g transform="translate(820 1065) rotate(0)" stroke="#38556b" stroke-width="2" fill="#f7f8fa"><path fill="none" d="M0 -9 L15 0 L0 9"/><circle cx="23" cy="0" r="6"/></g>
-<g transform="translate(940 1065) rotate(180)" stroke="#38556b" stroke-width="2" fill="#f7f8fa"><path d="M8 -9 V9"/><path d="M17 -9 V9"/></g>
-<polyline points="1390,565 1270,565" fill="none" stroke="#38556b" stroke-width="2" stroke-linejoin="round"/>
-<g transform="translate(1390 565) rotate(180)" stroke="#38556b" stroke-width="2" fill="#f7f8fa"><path fill="none" d="M0 -9 L15 0 L0 9"/><circle cx="23" cy="0" r="6"/></g>
-<g transform="translate(1270 565) rotate(0)" stroke="#38556b" stroke-width="2" fill="#f7f8fa"><path d="M8 -9 V9"/><circle cx="23" cy="0" r="6"/></g>
-<polyline points="1390,940 1345,940 1345,635 1270,635" fill="none" stroke="#38556b" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="1105,848 1105,626" fill="none" stroke="#38556b" stroke-width="2" stroke-linejoin="round"/>
+<g transform="translate(1105 848) rotate(-90)" stroke="#38556b" stroke-width="2" fill="#f7f8fa"><path fill="none" d="M0 -9 L15 0 L0 9"/><circle cx="23" cy="0" r="6"/></g>
+<g transform="translate(1105 626) rotate(90)" stroke="#38556b" stroke-width="2" fill="#f7f8fa"><path d="M8 -9 V9"/><path d="M17 -9 V9"/></g>
+<polyline points="820,960 940,960" fill="none" stroke="#38556b" stroke-width="2" stroke-linejoin="round"/>
+<g transform="translate(820 960) rotate(0)" stroke="#38556b" stroke-width="2" fill="#f7f8fa"><path fill="none" d="M0 -9 L15 0 L0 9"/><circle cx="23" cy="0" r="6"/></g>
+<g transform="translate(940 960) rotate(180)" stroke="#38556b" stroke-width="2" fill="#f7f8fa"><path d="M8 -9 V9"/><path d="M17 -9 V9"/></g>
+<polyline points="1390,940 1345,940 1345,601 1270,601" fill="none" stroke="#38556b" stroke-width="2" stroke-linejoin="round"/>
 <g transform="translate(1390 940) rotate(180)" stroke="#38556b" stroke-width="2" fill="#f7f8fa"><path fill="none" d="M0 -9 L15 0 L0 9"/><circle cx="23" cy="0" r="6"/></g>
-<g transform="translate(1270 635) rotate(0)" stroke="#38556b" stroke-width="2" fill="#f7f8fa"><path d="M8 -9 V9"/><circle cx="23" cy="0" r="6"/></g>
-<g transform="translate(940 412)"><rect width="330" height="270" rx="10" fill="#fff3e1" stroke="#7b5936" stroke-width="1.5"/><path d="M1 41 V10 Q1 1 10 1 H320 Q329 1 329 10 V41Z" fill="#f5b871"/><text x="165" y="27" text-anchor="middle" class="head">courses</text>
+<g transform="translate(1270 601) rotate(0)" stroke="#38556b" stroke-width="2" fill="#f7f8fa"><path d="M8 -9 V9"/><circle cx="23" cy="0" r="6"/></g>
+<polyline points="370,333 490,333" fill="none" stroke="#38556b" stroke-width="2" stroke-linejoin="round"/>
+<g transform="translate(370 333) rotate(0)" stroke="#38556b" stroke-width="2" fill="#f7f8fa"><path fill="none" d="M0 -9 L15 0 L0 9"/><circle cx="23" cy="0" r="6"/></g>
+<g transform="translate(490 333) rotate(180)" stroke="#38556b" stroke-width="2" fill="#f7f8fa"><path d="M8 -9 V9"/><path d="M17 -9 V9"/></g>
+<polyline points="1390,655 1300,655 1300,565 1270,565" fill="none" stroke="#38556b" stroke-width="2" stroke-linejoin="round"/>
+<g transform="translate(1390 655) rotate(180)" stroke="#38556b" stroke-width="2" fill="#f7f8fa"><path fill="none" d="M0 -9 L15 0 L0 9"/><circle cx="23" cy="0" r="6"/></g>
+<g transform="translate(1270 565) rotate(0)" stroke="#38556b" stroke-width="2" fill="#f7f8fa"><path d="M8 -9 V9"/><circle cx="23" cy="0" r="6"/></g>
+<g transform="translate(940 412)"><rect width="330" height="214" rx="10" fill="#fff3e1" stroke="#7b5936" stroke-width="1.5"/><path d="M1 41 V10 Q1 1 10 1 H320 Q329 1 329 10 V41Z" fill="#f5b871"/><text x="165" y="27" text-anchor="middle" class="head">courses</text>
 <path d="M1 42 H329" stroke="#e5c7a2"/><text x="12" y="61" class="key">PK</text><text x="48" y="61" class="field">id</text><text x="222" y="61" class="type">INTEGER</text><text x="308" y="61" class="key"></text>
 <path d="M1 70 H329" stroke="#e5c7a2"/><text x="12" y="89" class="key"></text><text x="48" y="89" class="field">fullname</text><text x="222" y="89" class="type">TEXT</text><text x="308" y="89" class="key"></text>
 <path d="M1 98 H329" stroke="#e5c7a2"/><text x="12" y="117" class="key"></text><text x="48" y="117" class="field">shortname</text><text x="222" y="117" class="type">TEXT</text><text x="308" y="117" class="key"></text>
 <path d="M1 126 H329" stroke="#e5c7a2"/><text x="12" y="145" class="key"></text><text x="48" y="145" class="field">academic_year</text><text x="222" y="145" class="type">TEXT</text><text x="308" y="145" class="key">?</text>
 <path d="M1 154 H329" stroke="#e5c7a2"/><text x="12" y="173" class="key"></text><text x="48" y="173" class="field">semester</text><text x="222" y="173" class="type">INTEGER</text><text x="308" y="173" class="key">?</text>
-<path d="M1 182 H329" stroke="#e5c7a2"/><text x="12" y="201" class="key"></text><text x="48" y="201" class="field">is_favorite</text><text x="222" y="201" class="type">INTEGER</text><text x="308" y="201" class="key"></text>
-<path d="M1 210 H329" stroke="#e5c7a2"/><text x="12" y="229" class="key"></text><text x="48" y="229" class="field">is_ignored</text><text x="222" y="229" class="type">INTEGER</text><text x="308" y="229" class="key"></text>
-<path d="M1 238 H329" stroke="#e5c7a2"/><text x="12" y="257" class="key"></text><text x="48" y="257" class="field">removed_at</text><text x="222" y="257" class="type">TEXT</text><text x="308" y="257" class="key">?</text>
+<path d="M1 182 H329" stroke="#e5c7a2"/><text x="12" y="201" class="key"></text><text x="48" y="201" class="field">removed_at</text><text x="222" y="201" class="type">TEXT</text><text x="308" y="201" class="key">?</text>
 </g>
-<g transform="translate(490 115)"><rect width="330" height="354" rx="10" fill="#fff3e1" stroke="#7b5936" stroke-width="1.5"/><path d="M1 41 V10 Q1 1 10 1 H320 Q329 1 329 10 V41Z" fill="#f5b871"/><text x="165" y="27" text-anchor="middle" class="head">assignments</text>
+<g transform="translate(490 135)"><rect width="330" height="466" rx="10" fill="#fff3e1" stroke="#7b5936" stroke-width="1.5"/><path d="M1 41 V10 Q1 1 10 1 H320 Q329 1 329 10 V41Z" fill="#f5b871"/><text x="165" y="27" text-anchor="middle" class="head">activities</text>
 <path d="M1 42 H329" stroke="#e5c7a2"/><text x="12" y="61" class="key">PK</text><text x="48" y="61" class="field">id</text><text x="222" y="61" class="type">INTEGER</text><text x="308" y="61" class="key"></text>
 <path d="M1 70 H329" stroke="#e5c7a2"/><text x="12" y="89" class="key">FK</text><text x="48" y="89" class="field">course_id</text><text x="222" y="89" class="type">INTEGER</text><text x="308" y="89" class="key"></text>
-<path d="M1 98 H329" stroke="#e5c7a2"/><text x="12" y="117" class="key"></text><text x="48" y="117" class="field">name</text><text x="222" y="117" class="type">TEXT</text><text x="308" y="117" class="key"></text>
-<path d="M1 126 H329" stroke="#e5c7a2"/><text x="12" y="145" class="key"></text><text x="48" y="145" class="field">description</text><text x="222" y="145" class="type">TEXT</text><text x="308" y="145" class="key">?</text>
-<path d="M1 154 H329" stroke="#e5c7a2"/><text x="12" y="173" class="key"></text><text x="48" y="173" class="field">opens_at</text><text x="222" y="173" class="type">TEXT</text><text x="308" y="173" class="key">?</text>
-<path d="M1 182 H329" stroke="#e5c7a2"/><text x="12" y="201" class="key"></text><text x="48" y="201" class="field">due_date</text><text x="222" y="201" class="type">TEXT</text><text x="308" y="201" class="key">?</text>
-<path d="M1 210 H329" stroke="#e5c7a2"/><text x="12" y="229" class="key"></text><text x="48" y="229" class="field">cutoff_date</text><text x="222" y="229" class="type">TEXT</text><text x="308" y="229" class="key">?</text>
-<path d="M1 238 H329" stroke="#e5c7a2"/><text x="12" y="257" class="key"></text><text x="48" y="257" class="field">extension_date</text><text x="222" y="257" class="type">TEXT</text><text x="308" y="257" class="key">?</text>
-<path d="M1 266 H329" stroke="#e5c7a2"/><text x="12" y="285" class="key"></text><text x="48" y="285" class="field">submission_status</text><text x="222" y="285" class="type">TEXT</text><text x="308" y="285" class="key">?</text>
-<path d="M1 294 H329" stroke="#e5c7a2"/><text x="12" y="313" class="key"></text><text x="48" y="313" class="field">submitted_at</text><text x="222" y="313" class="type">TEXT</text><text x="308" y="313" class="key">?</text>
-<path d="M1 322 H329" stroke="#e5c7a2"/><text x="12" y="341" class="key"></text><text x="48" y="341" class="field">removed_at</text><text x="222" y="341" class="type">TEXT</text><text x="308" y="341" class="key">?</text>
-</g>
-<g transform="translate(490 675)"><rect width="330" height="270" rx="10" fill="#fff3e1" stroke="#7b5936" stroke-width="1.5"/><path d="M1 41 V10 Q1 1 10 1 H320 Q329 1 329 10 V41Z" fill="#f5b871"/><text x="165" y="27" text-anchor="middle" class="head">quizzes</text>
-<path d="M1 42 H329" stroke="#e5c7a2"/><text x="12" y="61" class="key">PK</text><text x="48" y="61" class="field">id</text><text x="222" y="61" class="type">INTEGER</text><text x="308" y="61" class="key"></text>
-<path d="M1 70 H329" stroke="#e5c7a2"/><text x="12" y="89" class="key">FK</text><text x="48" y="89" class="field">course_id</text><text x="222" y="89" class="type">INTEGER</text><text x="308" y="89" class="key"></text>
-<path d="M1 98 H329" stroke="#e5c7a2"/><text x="12" y="117" class="key"></text><text x="48" y="117" class="field">name</text><text x="222" y="117" class="type">TEXT</text><text x="308" y="117" class="key"></text>
-<path d="M1 126 H329" stroke="#e5c7a2"/><text x="12" y="145" class="key"></text><text x="48" y="145" class="field">opens_at</text><text x="222" y="145" class="type">TEXT</text><text x="308" y="145" class="key">?</text>
-<path d="M1 154 H329" stroke="#e5c7a2"/><text x="12" y="173" class="key"></text><text x="48" y="173" class="field">closes_at</text><text x="222" y="173" class="type">TEXT</text><text x="308" y="173" class="key">?</text>
-<path d="M1 182 H329" stroke="#e5c7a2"/><text x="12" y="201" class="key"></text><text x="48" y="201" class="field">attempts_count</text><text x="222" y="201" class="type">INTEGER</text><text x="308" y="201" class="key">?</text>
-<path d="M1 210 H329" stroke="#e5c7a2"/><text x="12" y="229" class="key"></text><text x="48" y="229" class="field">status</text><text x="222" y="229" class="type">TEXT</text><text x="308" y="229" class="key">?</text>
-<path d="M1 238 H329" stroke="#e5c7a2"/><text x="12" y="257" class="key"></text><text x="48" y="257" class="field">removed_at</text><text x="222" y="257" class="type">TEXT</text><text x="308" y="257" class="key">?</text>
-</g>
-<g transform="translate(40 425)"><rect width="330" height="326" rx="10" fill="#fff3e1" stroke="#7b5936" stroke-width="1.5"/><path d="M1 41 V10 Q1 1 10 1 H320 Q329 1 329 10 V41Z" fill="#f5b871"/><text x="165" y="27" text-anchor="middle" class="head">grades</text>
-<path d="M1 42 H329" stroke="#e5c7a2"/><text x="12" y="61" class="key">PK</text><text x="48" y="61" class="field">id</text><text x="222" y="61" class="type">INTEGER</text><text x="308" y="61" class="key"></text>
-<path d="M1 70 H329" stroke="#e5c7a2"/><text x="12" y="89" class="key">FK</text><text x="48" y="89" class="field">course_id</text><text x="222" y="89" class="type">INTEGER</text><text x="308" y="89" class="key"></text>
-<path d="M1 98 H329" stroke="#e5c7a2"/><text x="12" y="117" class="key">FK</text><text x="48" y="117" class="field">assignment_id</text><text x="222" y="117" class="type">INTEGER</text><text x="308" y="117" class="key">?</text>
-<path d="M1 126 H329" stroke="#e5c7a2"/><text x="12" y="145" class="key">FK</text><text x="48" y="145" class="field">quiz_id</text><text x="222" y="145" class="type">INTEGER</text><text x="308" y="145" class="key">?</text>
+<path d="M1 98 H329" stroke="#e5c7a2"/><text x="12" y="117" class="key"></text><text x="48" y="117" class="field">moodle_id</text><text x="222" y="117" class="type">INTEGER</text><text x="308" y="117" class="key">?</text>
+<path d="M1 126 H329" stroke="#e5c7a2"/><text x="12" y="145" class="key"></text><text x="48" y="145" class="field">type</text><text x="222" y="145" class="type">TEXT</text><text x="308" y="145" class="key"></text>
 <path d="M1 154 H329" stroke="#e5c7a2"/><text x="12" y="173" class="key"></text><text x="48" y="173" class="field">name</text><text x="222" y="173" class="type">TEXT</text><text x="308" y="173" class="key"></text>
-<path d="M1 182 H329" stroke="#e5c7a2"/><text x="12" y="201" class="key"></text><text x="48" y="201" class="field">grade</text><text x="222" y="201" class="type">REAL</text><text x="308" y="201" class="key">?</text>
-<path d="M1 210 H329" stroke="#e5c7a2"/><text x="12" y="229" class="key"></text><text x="48" y="229" class="field">max_grade</text><text x="222" y="229" class="type">REAL</text><text x="308" y="229" class="key">?</text>
-<path d="M1 238 H329" stroke="#e5c7a2"/><text x="12" y="257" class="key"></text><text x="48" y="257" class="field">weight</text><text x="222" y="257" class="type">REAL</text><text x="308" y="257" class="key">?</text>
-<path d="M1 266 H329" stroke="#e5c7a2"/><text x="12" y="285" class="key"></text><text x="48" y="285" class="field">graded_at</text><text x="222" y="285" class="type">TEXT</text><text x="308" y="285" class="key">?</text>
-<path d="M1 294 H329" stroke="#e5c7a2"/><text x="12" y="313" class="key"></text><text x="48" y="313" class="field">removed_at</text><text x="222" y="313" class="type">TEXT</text><text x="308" y="313" class="key">?</text>
+<path d="M1 182 H329" stroke="#e5c7a2"/><text x="12" y="201" class="key"></text><text x="48" y="201" class="field">description</text><text x="222" y="201" class="type">TEXT</text><text x="308" y="201" class="key">?</text>
+<path d="M1 210 H329" stroke="#e5c7a2"/><text x="12" y="229" class="key"></text><text x="48" y="229" class="field">opens_at</text><text x="222" y="229" class="type">TEXT</text><text x="308" y="229" class="key">?</text>
+<path d="M1 238 H329" stroke="#e5c7a2"/><text x="12" y="257" class="key"></text><text x="48" y="257" class="field">due_date</text><text x="222" y="257" class="type">TEXT</text><text x="308" y="257" class="key">?</text>
+<path d="M1 266 H329" stroke="#e5c7a2"/><text x="12" y="285" class="key"></text><text x="48" y="285" class="field">cutoff_date</text><text x="222" y="285" class="type">TEXT</text><text x="308" y="285" class="key">?</text>
+<path d="M1 294 H329" stroke="#e5c7a2"/><text x="12" y="313" class="key"></text><text x="48" y="313" class="field">extension_date</text><text x="222" y="313" class="type">TEXT</text><text x="308" y="313" class="key">?</text>
+<path d="M1 322 H329" stroke="#e5c7a2"/><text x="12" y="341" class="key"></text><text x="48" y="341" class="field">status</text><text x="222" y="341" class="type">TEXT</text><text x="308" y="341" class="key">?</text>
+<path d="M1 350 H329" stroke="#e5c7a2"/><text x="12" y="369" class="key"></text><text x="48" y="369" class="field">submitted_at</text><text x="222" y="369" class="type">TEXT</text><text x="308" y="369" class="key">?</text>
+<path d="M1 378 H329" stroke="#e5c7a2"/><text x="12" y="397" class="key"></text><text x="48" y="397" class="field">attempts_count</text><text x="222" y="397" class="type">INTEGER</text><text x="308" y="397" class="key">?</text>
+<path d="M1 406 H329" stroke="#e5c7a2"/><text x="12" y="425" class="key"></text><text x="48" y="425" class="field">removed_at</text><text x="222" y="425" class="type">TEXT</text><text x="308" y="425" class="key">?</text>
+<path d="M1 434 H329" stroke="#e5c7a2"/><text x="12" y="453" class="key"></text><text x="48" y="453" class="field">modified_at</text><text x="222" y="453" class="type">TEXT</text><text x="308" y="453" class="key">?</text>
 </g>
-<g transform="translate(1390 115)"><rect width="330" height="354" rx="10" fill="#fff3e1" stroke="#7b5936" stroke-width="1.5"/><path d="M1 41 V10 Q1 1 10 1 H320 Q329 1 329 10 V41Z" fill="#f5b871"/><text x="165" y="27" text-anchor="middle" class="head">materials</text>
+<g transform="translate(1390 115)"><rect width="330" height="438" rx="10" fill="#fff3e1" stroke="#7b5936" stroke-width="1.5"/><path d="M1 41 V10 Q1 1 10 1 H320 Q329 1 329 10 V41Z" fill="#f5b871"/><text x="165" y="27" text-anchor="middle" class="head">materials</text>
 <path d="M1 42 H329" stroke="#e5c7a2"/><text x="12" y="61" class="key">PK</text><text x="48" y="61" class="field">id</text><text x="222" y="61" class="type">INTEGER</text><text x="308" y="61" class="key"></text>
 <path d="M1 70 H329" stroke="#e5c7a2"/><text x="12" y="89" class="key">FK</text><text x="48" y="89" class="field">course_id</text><text x="222" y="89" class="type">INTEGER</text><text x="308" y="89" class="key"></text>
 <path d="M1 98 H329" stroke="#e5c7a2"/><text x="12" y="117" class="key">U</text><text x="48" y="117" class="field">file_key</text><text x="222" y="117" class="type">TEXT</text><text x="308" y="117" class="key"></text>
@@ -93,15 +64,18 @@
 <path d="M1 266 H329" stroke="#e5c7a2"/><text x="12" y="285" class="key"></text><text x="48" y="285" class="field">sha256</text><text x="222" y="285" class="type">TEXT</text><text x="308" y="285" class="key">?</text>
 <path d="M1 294 H329" stroke="#e5c7a2"/><text x="12" y="313" class="key"></text><text x="48" y="313" class="field">modified_at</text><text x="222" y="313" class="type">TEXT</text><text x="308" y="313" class="key">?</text>
 <path d="M1 322 H329" stroke="#e5c7a2"/><text x="12" y="341" class="key"></text><text x="48" y="341" class="field">removed_at</text><text x="222" y="341" class="type">TEXT</text><text x="308" y="341" class="key">?</text>
+<path d="M1 350 H329" stroke="#e5c7a2"/><text x="12" y="369" class="key"></text><text x="48" y="369" class="field">download_root</text><text x="222" y="369" class="type">TEXT</text><text x="308" y="369" class="key">?</text>
+<path d="M1 378 H329" stroke="#e5c7a2"/><text x="12" y="397" class="key"></text><text x="48" y="397" class="field">downloaded_modified</text><text x="222" y="397" class="type">INTEGER</text><text x="308" y="397" class="key">?</text>
+<path d="M1 406 H329" stroke="#e5c7a2"/><text x="12" y="425" class="key"></text><text x="48" y="425" class="field">downloaded_at</text><text x="222" y="425" class="type">TEXT</text><text x="308" y="425" class="key">?</text>
 </g>
-<g transform="translate(940 920)"><rect width="330" height="186" rx="10" fill="#fff3e1" stroke="#7b5936" stroke-width="1.5"/><path d="M1 41 V10 Q1 1 10 1 H320 Q329 1 329 10 V41Z" fill="#f5b871"/><text x="165" y="27" text-anchor="middle" class="head">forums</text>
+<g transform="translate(940 848)"><rect width="330" height="186" rx="10" fill="#fff3e1" stroke="#7b5936" stroke-width="1.5"/><path d="M1 41 V10 Q1 1 10 1 H320 Q329 1 329 10 V41Z" fill="#f5b871"/><text x="165" y="27" text-anchor="middle" class="head">forums</text>
 <path d="M1 42 H329" stroke="#e5c7a2"/><text x="12" y="61" class="key">PK</text><text x="48" y="61" class="field">id</text><text x="222" y="61" class="type">INTEGER</text><text x="308" y="61" class="key"></text>
 <path d="M1 70 H329" stroke="#e5c7a2"/><text x="12" y="89" class="key">FK</text><text x="48" y="89" class="field">course_id</text><text x="222" y="89" class="type">INTEGER</text><text x="308" y="89" class="key"></text>
 <path d="M1 98 H329" stroke="#e5c7a2"/><text x="12" y="117" class="key"></text><text x="48" y="117" class="field">name</text><text x="222" y="117" class="type">TEXT</text><text x="308" y="117" class="key"></text>
 <path d="M1 126 H329" stroke="#e5c7a2"/><text x="12" y="145" class="key"></text><text x="48" y="145" class="field">type</text><text x="222" y="145" class="type">TEXT</text><text x="308" y="145" class="key"></text>
 <path d="M1 154 H329" stroke="#e5c7a2"/><text x="12" y="173" class="key"></text><text x="48" y="173" class="field">removed_at</text><text x="222" y="173" class="type">TEXT</text><text x="308" y="173" class="key">?</text>
 </g>
-<g transform="translate(490 1000)"><rect width="330" height="270" rx="10" fill="#fff3e1" stroke="#7b5936" stroke-width="1.5"/><path d="M1 41 V10 Q1 1 10 1 H320 Q329 1 329 10 V41Z" fill="#f5b871"/><text x="165" y="27" text-anchor="middle" class="head">discussions</text>
+<g transform="translate(490 805)"><rect width="330" height="270" rx="10" fill="#fff3e1" stroke="#7b5936" stroke-width="1.5"/><path d="M1 41 V10 Q1 1 10 1 H320 Q329 1 329 10 V41Z" fill="#f5b871"/><text x="165" y="27" text-anchor="middle" class="head">discussions</text>
 <path d="M1 42 H329" stroke="#e5c7a2"/><text x="12" y="61" class="key">PK</text><text x="48" y="61" class="field">id</text><text x="222" y="61" class="type">INTEGER</text><text x="308" y="61" class="key"></text>
 <path d="M1 70 H329" stroke="#e5c7a2"/><text x="12" y="89" class="key">FK</text><text x="48" y="89" class="field">forum_id</text><text x="222" y="89" class="type">INTEGER</text><text x="308" y="89" class="key"></text>
 <path d="M1 98 H329" stroke="#e5c7a2"/><text x="12" y="117" class="key"></text><text x="48" y="117" class="field">title</text><text x="222" y="117" class="type">TEXT</text><text x="308" y="117" class="key"></text>
@@ -111,21 +85,11 @@
 <path d="M1 210 H329" stroke="#e5c7a2"/><text x="12" y="229" class="key"></text><text x="48" y="229" class="field">modified_at</text><text x="222" y="229" class="type">TEXT</text><text x="308" y="229" class="key">?</text>
 <path d="M1 238 H329" stroke="#e5c7a2"/><text x="12" y="257" class="key"></text><text x="48" y="257" class="field">removed_at</text><text x="222" y="257" class="type">TEXT</text><text x="308" y="257" class="key">?</text>
 </g>
-<g transform="translate(1390 500)"><rect width="330" height="270" rx="10" fill="#fff3e1" stroke="#7b5936" stroke-width="1.5"/><path d="M1 41 V10 Q1 1 10 1 H320 Q329 1 329 10 V41Z" fill="#f5b871"/><text x="165" y="27" text-anchor="middle" class="head">notifications</text>
-<path d="M1 42 H329" stroke="#e5c7a2"/><text x="12" y="61" class="key">PK</text><text x="48" y="61" class="field">id</text><text x="222" y="61" class="type">INTEGER</text><text x="308" y="61" class="key"></text>
-<path d="M1 70 H329" stroke="#e5c7a2"/><text x="12" y="89" class="key">FK</text><text x="48" y="89" class="field">course_id</text><text x="222" y="89" class="type">INTEGER</text><text x="308" y="89" class="key">?</text>
-<path d="M1 98 H329" stroke="#e5c7a2"/><text x="12" y="117" class="key"></text><text x="48" y="117" class="field">type</text><text x="222" y="117" class="type">TEXT</text><text x="308" y="117" class="key"></text>
-<path d="M1 126 H329" stroke="#e5c7a2"/><text x="12" y="145" class="key"></text><text x="48" y="145" class="field">title</text><text x="222" y="145" class="type">TEXT</text><text x="308" y="145" class="key"></text>
-<path d="M1 154 H329" stroke="#e5c7a2"/><text x="12" y="173" class="key"></text><text x="48" y="173" class="field">message</text><text x="222" y="173" class="type">TEXT</text><text x="308" y="173" class="key"></text>
-<path d="M1 182 H329" stroke="#e5c7a2"/><text x="12" y="201" class="key"></text><text x="48" y="201" class="field">created_at</text><text x="222" y="201" class="type">TEXT</text><text x="308" y="201" class="key"></text>
-<path d="M1 210 H329" stroke="#e5c7a2"/><text x="12" y="229" class="key"></text><text x="48" y="229" class="field">sent_at</text><text x="222" y="229" class="type">TEXT</text><text x="308" y="229" class="key">?</text>
-<path d="M1 238 H329" stroke="#e5c7a2"/><text x="12" y="257" class="key"></text><text x="48" y="257" class="field">is_read</text><text x="222" y="257" class="type">INTEGER</text><text x="308" y="257" class="key"></text>
-</g>
-<g transform="translate(40 1000)"><rect width="330" height="102" rx="10" fill="#fff3e1" stroke="#7b5936" stroke-width="1.5"/><path d="M1 41 V10 Q1 1 10 1 H320 Q329 1 329 10 V41Z" fill="#f5b871"/><text x="165" y="27" text-anchor="middle" class="head">preferences</text>
+<g transform="translate(40 775)"><rect width="330" height="102" rx="10" fill="#fff3e1" stroke="#7b5936" stroke-width="1.5"/><path d="M1 41 V10 Q1 1 10 1 H320 Q329 1 329 10 V41Z" fill="#f5b871"/><text x="165" y="27" text-anchor="middle" class="head">preferences</text>
 <path d="M1 42 H329" stroke="#e5c7a2"/><text x="12" y="61" class="key">PK</text><text x="48" y="61" class="field">key</text><text x="222" y="61" class="type">TEXT</text><text x="308" y="61" class="key"></text>
 <path d="M1 70 H329" stroke="#e5c7a2"/><text x="12" y="89" class="key"></text><text x="48" y="89" class="field">value</text><text x="222" y="89" class="type">TEXT</text><text x="308" y="89" class="key"></text>
 </g>
-<g transform="translate(1390 830)"><rect width="330" height="242" rx="10" fill="#fff3e1" stroke="#7b5936" stroke-width="1.5"/><path d="M1 41 V10 Q1 1 10 1 H320 Q329 1 329 10 V41Z" fill="#f5b871"/><text x="165" y="27" text-anchor="middle" class="head">sync_status</text>
+<g transform="translate(1390 910)"><rect width="330" height="298" rx="10" fill="#fff3e1" stroke="#7b5936" stroke-width="1.5"/><path d="M1 41 V10 Q1 1 10 1 H320 Q329 1 329 10 V41Z" fill="#f5b871"/><text x="165" y="27" text-anchor="middle" class="head">sync_status</text>
 <path d="M1 42 H329" stroke="#e5c7a2"/><text x="12" y="61" class="key">PK</text><text x="48" y="61" class="field">id</text><text x="222" y="61" class="type">INTEGER</text><text x="308" y="61" class="key"></text>
 <path d="M1 70 H329" stroke="#e5c7a2"/><text x="12" y="89" class="key">FK</text><text x="48" y="89" class="field">course_id</text><text x="222" y="89" class="type">INTEGER</text><text x="308" y="89" class="key">?</text>
 <path d="M1 98 H329" stroke="#e5c7a2"/><text x="12" y="117" class="key"></text><text x="48" y="117" class="field">source</text><text x="222" y="117" class="type">TEXT</text><text x="308" y="117" class="key"></text>
@@ -133,18 +97,44 @@
 <path d="M1 154 H329" stroke="#e5c7a2"/><text x="12" y="173" class="key"></text><text x="48" y="173" class="field">last_success</text><text x="222" y="173" class="type">TEXT</text><text x="308" y="173" class="key">?</text>
 <path d="M1 182 H329" stroke="#e5c7a2"/><text x="12" y="201" class="key"></text><text x="48" y="201" class="field">status</text><text x="222" y="201" class="type">TEXT</text><text x="308" y="201" class="key"></text>
 <path d="M1 210 H329" stroke="#e5c7a2"/><text x="12" y="229" class="key"></text><text x="48" y="229" class="field">error_message</text><text x="222" y="229" class="type">TEXT</text><text x="308" y="229" class="key">?</text>
+<path d="M1 238 H329" stroke="#e5c7a2"/><text x="12" y="257" class="key"></text><text x="48" y="257" class="field">duration_ms</text><text x="222" y="257" class="type">INTEGER</text><text x="308" y="257" class="key">?</text>
+<path d="M1 266 H329" stroke="#e5c7a2"/><text x="12" y="285" class="key"></text><text x="48" y="285" class="field">changes_count</text><text x="222" y="285" class="type">INTEGER</text><text x="308" y="285" class="key">?</text>
 </g>
-<text x="40" y="1147" class="head">Cardinalidade</text>
-<path d="M40 1180 h65" stroke="#38556b" stroke-width="2"/>
-<g transform="translate(40 1180) rotate(0)" stroke="#38556b" stroke-width="2" fill="#f7f8fa"><path d="M8 -9 V9"/><path d="M17 -9 V9"/></g>
-<text x="125" y="1185" class="small">Exatamente um</text>
-<path d="M40 1214 h65" stroke="#38556b" stroke-width="2"/>
-<g transform="translate(40 1214) rotate(0)" stroke="#38556b" stroke-width="2" fill="#f7f8fa"><path d="M8 -9 V9"/><circle cx="23" cy="0" r="6"/></g>
-<text x="125" y="1219" class="small">Zero ou um</text>
-<path d="M40 1248 h65" stroke="#38556b" stroke-width="2"/>
-<g transform="translate(40 1248) rotate(0)" stroke="#38556b" stroke-width="2" fill="#f7f8fa"><path fill="none" d="M0 -9 L15 0 L0 9"/><circle cx="23" cy="0" r="6"/></g>
-<text x="125" y="1253" class="small">Zero ou vários</text>
-<text x="940" y="1160" class="head">Regras de integridade</text>
-<text x="940" y="1196" class="small">Uma nota pode referir um trabalho ou um questionário da mesma cadeira, ou nenhum deles.</text>
-<text x="940" y="1226" class="small">Em sync_status, cada categoria tem um registo por cadeira e, no máximo, um registo global.</text>
-<text x="940" y="1256" class="small">As preferências aplicam-se à base de dados inteira.</text></svg>
+<g transform="translate(40 220)"><rect width="330" height="270" rx="10" fill="#fff3e1" stroke="#7b5936" stroke-width="1.5"/><path d="M1 41 V10 Q1 1 10 1 H320 Q329 1 329 10 V41Z" fill="#f5b871"/><text x="165" y="27" text-anchor="middle" class="head">grades</text>
+<path d="M1 42 H329" stroke="#e5c7a2"/><text x="12" y="61" class="key">PK</text><text x="48" y="61" class="field">id</text><text x="222" y="61" class="type">INTEGER</text><text x="308" y="61" class="key"></text>
+<path d="M1 70 H329" stroke="#e5c7a2"/><text x="12" y="89" class="key">FK</text><text x="48" y="89" class="field">activity_id</text><text x="222" y="89" class="type">INTEGER</text><text x="308" y="89" class="key"></text>
+<path d="M1 98 H329" stroke="#e5c7a2"/><text x="12" y="117" class="key"></text><text x="48" y="117" class="field">name</text><text x="222" y="117" class="type">TEXT</text><text x="308" y="117" class="key">?</text>
+<path d="M1 126 H329" stroke="#e5c7a2"/><text x="12" y="145" class="key"></text><text x="48" y="145" class="field">grade</text><text x="222" y="145" class="type">REAL</text><text x="308" y="145" class="key">?</text>
+<path d="M1 154 H329" stroke="#e5c7a2"/><text x="12" y="173" class="key"></text><text x="48" y="173" class="field">max_grade</text><text x="222" y="173" class="type">REAL</text><text x="308" y="173" class="key">?</text>
+<path d="M1 182 H329" stroke="#e5c7a2"/><text x="12" y="201" class="key"></text><text x="48" y="201" class="field">weight</text><text x="222" y="201" class="type">REAL</text><text x="308" y="201" class="key">?</text>
+<path d="M1 210 H329" stroke="#e5c7a2"/><text x="12" y="229" class="key"></text><text x="48" y="229" class="field">graded_at</text><text x="222" y="229" class="type">TEXT</text><text x="308" y="229" class="key">?</text>
+<path d="M1 238 H329" stroke="#e5c7a2"/><text x="12" y="257" class="key"></text><text x="48" y="257" class="field">removed_at</text><text x="222" y="257" class="type">TEXT</text><text x="308" y="257" class="key">?</text>
+</g>
+<g transform="translate(1390 580)"><rect width="330" height="298" rx="10" fill="#fff3e1" stroke="#7b5936" stroke-width="1.5"/><path d="M1 41 V10 Q1 1 10 1 H320 Q329 1 329 10 V41Z" fill="#f5b871"/><text x="165" y="27" text-anchor="middle" class="head">notifications</text>
+<path d="M1 42 H329" stroke="#e5c7a2"/><text x="12" y="61" class="key">PK</text><text x="48" y="61" class="field">id</text><text x="222" y="61" class="type">INTEGER</text><text x="308" y="61" class="key"></text>
+<path d="M1 70 H329" stroke="#e5c7a2"/><text x="12" y="89" class="key">FK</text><text x="48" y="89" class="field">course_id</text><text x="222" y="89" class="type">INTEGER</text><text x="308" y="89" class="key">?</text>
+<path d="M1 98 H329" stroke="#e5c7a2"/><text x="12" y="117" class="key">U</text><text x="48" y="117" class="field">event_key</text><text x="222" y="117" class="type">TEXT</text><text x="308" y="117" class="key"></text>
+<path d="M1 126 H329" stroke="#e5c7a2"/><text x="12" y="145" class="key"></text><text x="48" y="145" class="field">type</text><text x="222" y="145" class="type">TEXT</text><text x="308" y="145" class="key"></text>
+<path d="M1 154 H329" stroke="#e5c7a2"/><text x="12" y="173" class="key"></text><text x="48" y="173" class="field">title</text><text x="222" y="173" class="type">TEXT</text><text x="308" y="173" class="key"></text>
+<path d="M1 182 H329" stroke="#e5c7a2"/><text x="12" y="201" class="key"></text><text x="48" y="201" class="field">message</text><text x="222" y="201" class="type">TEXT</text><text x="308" y="201" class="key"></text>
+<path d="M1 210 H329" stroke="#e5c7a2"/><text x="12" y="229" class="key"></text><text x="48" y="229" class="field">created_at</text><text x="222" y="229" class="type">TEXT</text><text x="308" y="229" class="key"></text>
+<path d="M1 238 H329" stroke="#e5c7a2"/><text x="12" y="257" class="key"></text><text x="48" y="257" class="field">sent_at</text><text x="222" y="257" class="type">TEXT</text><text x="308" y="257" class="key">?</text>
+<path d="M1 266 H329" stroke="#e5c7a2"/><text x="12" y="285" class="key"></text><text x="48" y="285" class="field">read_at</text><text x="222" y="285" class="type">TEXT</text><text x="308" y="285" class="key">?</text>
+</g>
+<text x="40" y="990" class="head">Cardinalidade</text>
+<path d="M40 1025 h65" stroke="#38556b" stroke-width="2"/>
+<g transform="translate(40 1025) rotate(0)" stroke="#38556b" stroke-width="2" fill="#f7f8fa"><path d="M8 -9 V9"/><path d="M17 -9 V9"/></g>
+<text x="125" y="1030" class="small">Exatamente um</text>
+<path d="M40 1059 h65" stroke="#38556b" stroke-width="2"/>
+<g transform="translate(40 1059) rotate(0)" stroke="#38556b" stroke-width="2" fill="#f7f8fa"><path d="M8 -9 V9"/><circle cx="23" cy="0" r="6"/></g>
+<text x="125" y="1064" class="small">Zero ou um</text>
+<path d="M40 1093 h65" stroke="#38556b" stroke-width="2"/>
+<g transform="translate(40 1093) rotate(0)" stroke="#38556b" stroke-width="2" fill="#f7f8fa"><path fill="none" d="M0 -9 L15 0 L0 9"/><circle cx="23" cy="0" r="6"/></g>
+<text x="125" y="1098" class="small">Zero ou vários</text>
+<text x="40" y="1270" class="head">Tipos de atividade</text>
+<text x="40" y="1306" class="small">assignment · quiz · exam · test · presentation · manual</text>
+<text x="40" y="1336" class="small">A combinação de course_id, type e moodle_id identifica uma atividade importada.</text>
+<text x="940" y="1260" class="head">Regras de integridade</text>
+<text x="940" y="1296" class="small">Cada nota pertence a uma atividade. A atividade identifica a cadeira.</text>
+<text x="940" y="1326" class="small">Em sync_status, cada categoria tem um registo por cadeira e, no máximo, um registo global.</text>
+<text x="940" y="1356" class="small">As preferências aplicam-se à base de dados inteira.</text></svg>

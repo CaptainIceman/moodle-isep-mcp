@@ -1,7 +1,8 @@
-import { access, mkdtemp, rm } from 'node:fs/promises';
+import { accountPath, openDatabase, supported, reconcile } from '../../src/database/store.js';
+import { access, mkdtemp, rm, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sincronizarFicheiros, summaryText } from '../../src/tools/sincronizarFicheiros.js';
 import { FakeMoodle } from '../helpers/fakeMoodle.js';
 import { connect, testConfig, textOf } from '../helpers/mcp.js';
@@ -27,6 +28,7 @@ describe('sincronizar_ficheiros (via MCP)', () => {
 
   beforeEach(async () => {
     tmp = await mkdtemp(join(tmpdir(), 'moodle-tool-'));
+    vi.stubEnv('MOODLE_SQLITE_DIR', join(tmp, 'db'));
     root = join(tmp, 'MoodleISEP');
     moodle = new FakeMoodle();
     moodle.setCourse(101, [
@@ -46,7 +48,10 @@ describe('sincronizar_ficheiros (via MCP)', () => {
       },
     ]);
   });
-  afterEach(() => rm(tmp, { recursive: true, force: true }));
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    return rm(tmp, { recursive: true, force: true });
+  });
 
   const start = () =>
     connect(moodle.fetch().fetch, { config: { ...testConfig, downloadDir: root } });
@@ -79,6 +84,7 @@ describe('sincronizar_ficheiros (via MCP)', () => {
     expect(textOf(res)).toContain('Simulação: nada foi descarregado');
     expect(textOf(res)).toContain('Seriam descarregados (novos) (1):');
     expect(await exists(root)).toBe(false);
+    expect(await exists(join(tmp, 'db'))).toBe(false);
   });
 
   it('syncs, then reports nothing new on the second run', async () => {
@@ -101,6 +107,77 @@ describe('sincronizar_ficheiros (via MCP)', () => {
     expect(textOf(second)).toContain('1 cadeira(s): 0 novos, 0 atualizados');
   });
 
+  it.skipIf(!supported())(
+    'imports JSON once and preserves local edits across catalog refreshes',
+    async () => {
+      vi.stubEnv('MOODLE_SQLITE_PATH', '');
+      const { client, ctx } = await start();
+      const course = { cadeira: 'arqcp' };
+      vi.stubEnv('MOODLE_SQLITE_PATH', 'off');
+      await client.callTool({ name: 'sincronizar_ficheiros', arguments: course });
+      const path = join(root, '.moodle-sync.json');
+      const original = await readFile(path, 'utf8');
+      vi.stubEnv('MOODLE_SQLITE_PATH', '');
+      const sync = async (dry_run = false) => {
+        const response = await client.callTool({
+          name: 'sincronizar_ficheiros',
+          arguments: { ...course, dry_run },
+        });
+        expect(response.isError).toBeFalsy();
+        return response.structuredContent as unknown as Out;
+      };
+      expect((await sync()).totais).toMatchObject({ novos: 0, atualizados: 0 });
+      expect(await readFile(path, 'utf8')).toBe(original);
+      const db = openDatabase(
+        accountPath(ctx.config.moodleUrl, (await ctx.courses.siteInfo()).userid),
+      );
+      try {
+        const material = db.prepare('SELECT * FROM materials').get()!;
+        expect(material).toMatchObject({ downloaded_modified: 1, sha256: expect.any(String) });
+        reconcile(
+          db,
+          'materials',
+          101,
+          [
+            {
+              course_id: 101,
+              file_key: String(material.file_key),
+              name: 'aula01.pdf',
+              modified_at: '2025-01-01',
+            },
+          ],
+          'today',
+        );
+        expect(db.prepare('SELECT downloaded_modified,sha256 FROM materials').get()).toMatchObject({
+          downloaded_modified: 1,
+          sha256: material.sha256,
+        });
+      } finally {
+        db.close();
+      }
+      await writeFile(path, 'invalid legacy data');
+      expect((await sync(true)).totais.novos).toBe(0);
+      const file = join(root, 'ARQCP/01 - Introdução/aula01.pdf');
+      await writeFile(file, 'local changes');
+      moodle.setCourse(101, [
+        {
+          section: 1,
+          name: 'Introdução',
+          modules: [
+            {
+              id: 11,
+              name: 'Aula',
+              modname: 'resource',
+              contextid: 500,
+              files: [{ ctx: 500, path: '/', name: 'aula01.pdf', modified: 2 }],
+            },
+          ],
+        },
+      ]);
+      await sync();
+      expect(await readFile(file, 'utf8')).toBe('local changes');
+    },
+  );
   it('without cadeira syncs every visible course', async () => {
     const { client } = await start();
     const res = await client.callTool({ name: 'sincronizar_ficheiros', arguments: {} });

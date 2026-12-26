@@ -20,9 +20,17 @@ import {
   type SiteInfo,
   type Forum,
 } from '../moodle/schemas.js';
-import { loadManifest, manifestKey } from '../sync/manifest.js';
+import { manifestKey } from '../sync/manifest.js';
 import { htmlToText } from '../util/html.js';
-import { mark, reconcile, sources, type Source, type Status, type Row } from './store.js';
+import {
+  activityType,
+  mark,
+  reconcile,
+  sources,
+  type Source,
+  type Status,
+  type Row,
+} from './store.js';
 
 export interface Selection {
   cadeira?: string;
@@ -44,10 +52,10 @@ export async function syncDatabase(
   db: DatabaseSync,
   client: MoodleClient,
   info: SiteInfo,
-  root: string,
   selection: Selection,
   now = new Date(),
 ) {
+  const started = performance.now();
   const date = now.toISOString();
   const last = db
     .prepare("SELECT last_attempt FROM sync_status WHERE source='full' AND course_id IS NULL")
@@ -73,10 +81,10 @@ export async function syncDatabase(
     )
       .filter((c) => c.visible === 1)
       .map(({ id, shortname, fullname }) => ({ id, shortname, fullname }));
-    const changes = reconcile(db, 'courses', null, courses, date);
+    const changes = reconcile(db, 'courses', null, courses, date, false, started);
     results.push({ source: 'courses', course_id: null, status: 'success', changes });
   } catch (e) {
-    mark(db, 'courses', null, 'error', date);
+    mark(db, 'courses', null, 'error', date, started);
     throw e;
   }
   const targets = selection.cadeira ? [resolveCourse(selection.cadeira, courses)] : courses;
@@ -90,7 +98,7 @@ export async function syncDatabase(
         { courseid: course_id },
         CourseContents,
       ));
-    async function collect(source: Source) {
+    async function collect(source: Source, start: number) {
       const rows: Row[] = [];
       let partial = false;
       switch (source) {
@@ -112,10 +120,11 @@ export async function syncDatabase(
             if (a.course !== course_id) throw new Error('Cadeira inválida');
             const s = state(a.id, a.duedate);
             const row: Row = {
-              id: a.id,
+              moodle_id: a.id,
               course_id,
               name: a.name,
               description: a.intro ? htmlToText(a.intro) : null,
+              modified_at: iso(a.timemodified),
               opens_at: iso(a.allowsubmissionsfromdate),
               due_date: iso(a.duedate),
               cutoff_date: iso(a.cutoffdate),
@@ -123,7 +132,7 @@ export async function syncDatabase(
             if (s.estado === 'desconhecido') partial = true;
             else
               Object.assign(row, {
-                submission_status: s.estado,
+                status: s.estado,
                 extension_date: s.prorrogacao ? new Date(s.prorrogacao).toISOString() : null,
                 submitted_at: s.estado === 'entregue' ? submittedAt(a.id) : null,
               });
@@ -138,7 +147,7 @@ export async function syncDatabase(
               partial = true;
               continue;
             }
-            const row: Row = { id: q.questionario_id, course_id, name: q.titulo };
+            const row: Row = { moodle_id: q.questionario_id, course_id, name: q.titulo };
             if (!q.tentativas) partial = true;
             else {
               const latest = q.tentativas.reduce<(typeof q.tentativas)[number] | undefined>(
@@ -169,31 +178,47 @@ export async function syncDatabase(
               partial = true;
               continue;
             }
-            const table =
+            const dependency =
               item.itemmodule === 'assign'
                 ? 'assignments'
                 : item.itemmodule === 'quiz'
                   ? 'quizzes'
                   : null;
             const ref = item.iteminstance;
-            if (table && !ref) partial = true;
-            if (table && ref) {
-              const lookup = db.prepare(
-                'SELECT id FROM ' + table + ' WHERE course_id=? AND id=? AND removed_at IS NULL',
-              );
-              if (!lookup.get(course_id, ref)) await run(table);
-              if (!lookup.get(course_id, ref)) {
+            let activityId: number | null = null;
+            if (dependency) {
+              if (!ref) {
                 partial = true;
                 continue;
               }
+              const find = () =>
+                db
+                  .prepare(
+                    'SELECT id FROM activities WHERE course_id=? AND type=? AND moodle_id=? AND removed_at IS NULL',
+                  )
+                  .get(course_id, activityType(dependency), ref)?.id;
+              let id = find();
+              if (!id) {
+                await run(dependency);
+                id = find();
+              }
+              if (typeof id !== 'number') {
+                partial = true;
+                continue;
+              }
+              activityId = id;
             }
             const visible = visibleMark(item, item.gradeformatted) !== null;
             rows.push({
               id: item.id,
-              course_id,
-              assignment_id: table === 'assignments' ? (ref ?? null) : null,
-              quiz_id: table === 'quizzes' ? (ref ?? null) : null,
-              name: htmlToText(item.itemname || 'Total da cadeira'),
+              activity_id: activityId,
+              name:
+                activityId !== null && !item.itemname
+                  ? null
+                  : htmlToText(
+                      item.itemname ||
+                        (item.itemtype === 'course' ? 'Total da cadeira' : 'Elemento sem nome'),
+                    ),
               grade: visible ? (item.graderaw ?? null) : null,
               max_grade: item.grademax ?? null,
               weight: item.weightraw ?? null,
@@ -203,12 +228,11 @@ export async function syncDatabase(
           break;
         }
         case 'materials': {
-          const manifest = await loadManifest(root);
           for (const section of normalizeContents(await getContents()))
             for (const m of section.modulos)
               for (const f of m.ficheiros) {
                 const key = manifestKey(course_id, m.contextid ?? 'm' + m.id, f.caminho, f.nome);
-                const local = manifest.files[key];
+
                 rows.push({
                   course_id,
                   file_key: key,
@@ -216,8 +240,6 @@ export async function syncDatabase(
                   section: section.nome,
                   file_type: f.mimetype,
                   file_size: f.tamanho,
-                  local_path: local?.localPath ?? null,
-                  sha256: local?.sha256 ?? null,
                   modified_at: iso(f.timemodified),
                 });
               }
@@ -269,16 +291,17 @@ export async function syncDatabase(
         default:
           throw new Error('Categoria inválida');
       }
-      const changes = reconcile(db, source, course_id, rows, date, partial);
+      const changes = reconcile(db, source, course_id, rows, date, partial, start);
       results.push({ source, course_id, status: partial ? 'partial' : 'success', changes });
     }
     async function run(source: Source) {
       if (done.has(source)) return;
       done.add(source);
+      const start = performance.now();
       try {
-        await collect(source);
+        await collect(source, start);
       } catch (e) {
-        mark(db, source, course_id, 'error', date);
+        mark(db, source, course_id, 'error', date, start);
         if (e instanceof TokenInvalidError) throw e;
         results.push({ source, course_id, status: 'error', changes: 0 });
       }
@@ -300,6 +323,15 @@ export async function syncDatabase(
     for (const source of plan([...scheduled])) await run(source);
   }
   const partial = results.some((r) => r.status !== 'success');
-  if (full && !selection.cadeira) mark(db, 'full', null, partial ? 'partial' : 'success', date);
+  if (full && !selection.cadeira)
+    mark(
+      db,
+      'full',
+      null,
+      partial ? 'partial' : 'success',
+      date,
+      started,
+      results.reduce((n, r) => n + r.changes, 0),
+    );
   return { completa: full, resultados_parciais: partial, resultados: results };
 }

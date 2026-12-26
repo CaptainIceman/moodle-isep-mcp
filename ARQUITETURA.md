@@ -78,7 +78,7 @@ Estas funções são "puras" sempre que possível (recebem dados e devolvem dado
 ### `src/sync/`: sincronização de ficheiros
 
 - **`paths.ts`** limpa cada nome vindo do Moodle: tira `..`, separadores, caracteres de controlo e caracteres proibidos no macOS ou no Windows, evita nomes reservados do Windows (`CON`, `NUL`…) e limita o tamanho em bytes sem partir emojis. No fim, `safeJoin` confirma que o caminho final fica **dentro** da pasta de sincronização.
-- **`manifest.ts`** guarda o estado em `.moodle-sync.json`. A chave é `courseid:contextid:filepath:filename`, nunca o URL (que teria o token). Um ficheiro é descarregado se é novo, se o `timemodified` mudou ou se a cópia local desapareceu.
+- **`downloads.ts`** guarda o estado em `materials`. Sem SQLite, `manifest.ts` mantém o ficheiro `.moodle-sync.json`. A chave é `courseid:contextid:filepath:filename`, nunca o URL (que teria o token). Um ficheiro é descarregado se é novo, se o `timemodified` mudou ou se a cópia local desapareceu.
 - **`downloader.ts`** descarrega em streaming para um ficheiro temporário na mesma pasta e só no fim faz `rename` (uma operação atómica). Aplica o limite de tamanho durante o stream e põe a data do ficheiro igual à do Moodle.
 - **`sync.ts`** orquestra tudo: para cada cadeira, lê os materiais (sem cache), decide o que descarregar, descarrega no máximo 2 de cada vez, marca o que desapareceu do Moodle e grava o manifest.
 
@@ -146,12 +146,25 @@ Pesquisa semântica (RAG) sobre a pasta sincronizada, para perguntas como "onde 
 
 ## Base de dados local
 
-![Diagrama entidade-relação das dez tabelas](docs/modelo-relacional.svg)
+![Diagrama entidade-relação das nove tabelas](docs/modelo-relacional.svg)
 
-O esquema em `src/database/schema.ts` cria uma base por servidor e aluno. O nome do ficheiro usa o domínio, a porta quando explícita e o identificador do Moodle. As credenciais ficam de fora. Para atualizar o diagrama, executar `npm run build` e `node scripts/diagram.mjs` com Node.js 24. O gerador lê as colunas, tipos, chaves e nulabilidade diretamente de uma base temporária em memória.
+O esquema em `src/database/schema.ts` cria uma base por servidor e aluno. O nome do ficheiro usa o domínio, a porta quando explícita e o identificador do Moodle. As credenciais ficam de fora. Para atualizar os dois diagramas, executar `npm run build` e `node scripts/diagram.mjs` com Node.js 24. O gerador lê as colunas, tipos, chaves e nulabilidade diretamente de uma base temporária em memória.
 
-- O identificador do Moodle identifica a atividade e o item de avaliação. Uma nota pode referir um trabalho ou um questionário da mesma cadeira. Uma nota manual pode não ter nenhuma destas referências.
-- O campo `file_key` identifica cada material pela mesma chave do manifesto de downloads. A sincronização de dados consulta o manifesto sem descarregar ficheiros.
+- A tabela `activities` usa um identificador local e distingue atividades importadas por cadeira, tipo e identificador do Moodle. A sincronização de trabalhos e questionários continua independente. Cada nota referencia uma atividade através de `activity_id`. A cadeira é determinada pela atividade. Os itens sem trabalho ou questionário associado recebem uma atividade do tipo `manual`, identificada pelo ID do item de avaliação. O esquema também aceita exames, testes e apresentações, sem os importar automaticamente. Na primeira abertura, a migração de bases das versões 1 a 3 remove as colunas de favoritos e de cadeiras ignoradas. Nas versões 1 e 2, também migra as atividades e as notas na mesma transação.
+- O campo `file_key` identifica cada material pela mesma chave do manifesto de downloads. A primeira sincronização de ficheiros por cadeira importa o JSON anterior e preserva o original. Cada material tem uma cópia local associada a uma pasta. O catálogo pode atualizar `modified_at` sem alterar a versão descarregada (`downloaded_modified` em segundos Unix), a data do download, o caminho ou o SHA-256. A simulação abre a base apenas para leitura.
 - A escrita usa uma transação por categoria e cadeira. Só altera os campos recebidos quando há diferenças. O campo `removed_at` assinala ausências em respostas completas, sem apagar os dados. Numa consulta parcial, os campos indisponíveis de entregas e questionários conservam os últimos valores conhecidos.
-- `sync_status` mantém a última tentativa e o último sucesso. Um índice parcial garante apenas um estado global por categoria. O modo automático verifica se passaram sete dias desde a última tentativa completa e repete as categorias em falta na próxima chamada. Cada fórum tem um limite de 1000 discussões por execução. Uma recolha truncada é parcial.
+- `sync_status` mantém a última tentativa, o último sucesso, a duração em milissegundos e o número de alterações. Um índice parcial garante apenas um estado global por categoria. O modo automático verifica se passaram sete dias desde a última tentativa completa e repete as categorias em falta na próxima chamada. Cada fórum tem um limite de 1000 discussões por execução. Uma recolha truncada é parcial.
 - `preferences` e `notifications` ficam disponíveis para o agente. O MCP não agenda execuções nem envia notificações.
+
+A versão 6 valida as datas de abertura e fecho e só permite contagens de tentativas nos questionários. Quando o Moodle fornece a última alteração do trabalho, a sincronização guarda-a em `activities.modified_at`. A chave única `event_key` impede notificações repetidas para o mesmo evento. As notificações já lidas usam a data da migração em `read_at`, pois a versão anterior guardava apenas o estado.
+
+### Vistas SQLite
+
+![Cinco vistas, respetivas colunas e fontes](docs/vistas.svg)
+
+- `pending_activities` inclui atividades sem conclusão registada, mesmo com estado desconhecido. Exclui itens manuais de avaliação e registos removidos.
+- `upcoming_deadlines` ordena os prazos futuros das atividades pendentes e dá prioridade à prorrogação.
+- `course_grades` mostra as notas por cadeira e usa o nome da atividade quando a componente não tem um nome distinto.
+- `unread_notifications` apresenta as notificações com `read_at` a NULL, das mais recentes para as mais antigas.
+
+A vista `removed_items` reúne os registos com `removed_at` preenchido em seis tabelas através de `UNION ALL`. Cada par `(source, id)` identifica um registo. A ferramenta `listar_removidos` consulta a vista por categoria e cadeira, sem duplicar dados. Uma reposição retira o item da vista.

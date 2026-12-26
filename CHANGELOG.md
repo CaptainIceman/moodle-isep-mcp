@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Separate [SQLite views diagram](docs/vistas.svg), pending activities, upcoming deadlines, course grades and unread notifications.
+- SQLite v6 imports legacy file manifests, tracks sync duration and changes, validates activities, deduplicates notification keys and preserves distinct grade labels.
+- SQLite view `removed_items` and MCP tool `listar_removidos` for current removals across six sources.
+
 - Per-account relational SQLite storage with selective and weekly reconciliation via `sincronizar_dados`, per-course sync status and a [generated schema diagram](docs/modelo-relacional.svg).
 
 ## [0.2.0] - 2026-11-17

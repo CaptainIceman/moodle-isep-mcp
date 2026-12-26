@@ -1,9 +1,10 @@
+import { existsSync } from 'node:fs';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { accountPath, openDatabase, sources, supported } from '../database/store.js';
 import { syncDatabase } from '../database/sync.js';
 import { MoodleError } from '../moodle/errors.js';
-import { type ToolContext, ok, safely } from './common.js';
+import { type ToolContext, ok, safely, UNTRUSTED_NOTE } from './common.js';
 
 const input = {
   modo: z.enum(['auto', 'completa', 'parcial']).default('auto'),
@@ -12,6 +13,67 @@ const input = {
 };
 export function registerDatabase(server: McpServer, ctx: ToolContext) {
   if (process.env.MOODLE_SQLITE_PATH === 'off' || !supported()) return;
+  const source = z.enum(['courses', 'activities', 'grades', 'materials', 'forums', 'discussions']);
+  const filters = {
+    categorias: z.array(source).min(1).max(6).optional(),
+    cadeira_id: z.number().int().positive().optional(),
+    limite: z.number().int().min(1).max(100).default(50),
+    inicio: z.number().int().nonnegative().default(0).describe('Número de resultados a saltar.'),
+  };
+  const removed = z.object({
+    source,
+    id: z.number().int(),
+    course_id: z.number().int(),
+    name: z.string(),
+    removed_at: z.string(),
+  });
+  server.registerTool(
+    'listar_removidos',
+    {
+      title: 'Registos removidos',
+      description:
+        'Lista os itens atualmente marcados como removidos no SQLite. A data indica a deteção durante a sincronização. A perda de visibilidade também pode causar uma remoção. ' +
+        UNTRUSTED_NOTE,
+      annotations: { readOnlyHint: true, openWorldHint: true },
+      inputSchema: filters,
+      outputSchema: { removidos: z.array(removed), proximo_inicio: z.number().nullable() },
+    },
+    safely(async (args: z.infer<z.ZodObject<typeof filters>>) => {
+      const info = await ctx.courses.siteInfo();
+      const path = accountPath(ctx.config.moodleUrl, info.userid);
+      if (!existsSync(path)) throw new MoodleError('Executa sincronizar_dados primeiro.', 'nosync');
+      const db = openDatabase(path);
+      try {
+        if (!db.prepare('SELECT 1 FROM sync_status WHERE last_success IS NOT NULL LIMIT 1').get())
+          throw new MoodleError('Ainda não há sincronizações concluídas.', 'nosync');
+        const categories = args.categorias ?? source.options;
+        const rows = db
+          .prepare(
+            `SELECT * FROM removed_items WHERE source IN (${categories.map(() => '?').join(',')})
+        AND (? IS NULL OR course_id=?) ORDER BY removed_at DESC,source,id LIMIT ? OFFSET ?`,
+          )
+          .all(
+            ...categories,
+            args.cadeira_id ?? null,
+            args.cadeira_id ?? null,
+            args.limite + 1,
+            args.inicio,
+          );
+        const removidos = z.array(removed).parse(rows.slice(0, args.limite));
+        const proximo_inicio = rows.length > args.limite ? args.inicio + args.limite : null;
+        const lines = removidos.map(
+          (r) =>
+            r.removed_at + ' · ' + r.source + ' · ' + r.name + ' (cadeira ' + r.course_id + ')',
+        );
+        if (!lines.length)
+          lines.push('Sem registos removidos nos dados locais para esta consulta.');
+        if (proximo_inicio !== null) lines.push('Continua com inicio=' + proximo_inicio);
+        return ok(lines.join('\n'), { removidos, proximo_inicio });
+      } finally {
+        db.close();
+      }
+    }),
+  );
   let busy = false;
   server.registerTool(
     'sincronizar_dados',
@@ -47,7 +109,6 @@ export function registerDatabase(server: McpServer, ctx: ToolContext) {
             db,
             ctx.client,
             info,
-            ctx.config.downloadDir,
             args,
             ctx.now?.(),
           );

@@ -3,7 +3,7 @@ import { homedir } from 'node:os';
 import { join, dirname } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { redact } from '../util/redact.js';
-import { schema } from './schema.js';
+import { schema, migrateV1, migrateV2, migrateV3, migrateV4, migrateV5 } from './schema.js';
 
 export const sources = [
   'courses',
@@ -15,6 +15,9 @@ export const sources = [
   'discussions',
 ] as const;
 export type Source = (typeof sources)[number];
+export function activityType(source: Source) {
+  return source === 'assignments' ? 'assignment' : source === 'quizzes' ? 'quiz' : null;
+}
 export type Row = Record<string, string | number | null>;
 export type Status = 'success' | 'partial' | 'error';
 export const supported = () => !!process.getBuiltinModule?.('node:sqlite')?.DatabaseSync;
@@ -40,7 +43,20 @@ export function openDatabase(path: string) {
     const app = db.prepare('PRAGMA application_id').get()?.application_id;
     if (version === 0 && app === 0 && !db.prepare('SELECT 1 FROM sqlite_schema LIMIT 1').get())
       db.exec(schema);
-    else if (version !== 1 || app !== 1296257106) throw new Error('Base de dados incompatível.');
+    else if (
+      (version === 1 || version === 2 || version === 3 || version === 4 || version === 5) &&
+      app === 1296257106
+    ) {
+      if (db.prepare('PRAGMA foreign_key_check').get())
+        throw new Error('Invalid legacy references');
+      if (version === 1) db.exec(migrateV1);
+      if (version === 2) db.exec(migrateV2);
+      if (version < 4) db.exec(migrateV3);
+      if (version < 5) db.exec(migrateV4);
+      db.exec(migrateV5);
+      if (db.prepare('PRAGMA foreign_key_check').get())
+        throw new Error('Invalid migrated references');
+    } else if (version !== 6 || app !== 1296257106) throw new Error('Base de dados incompatível.');
     db.exec('COMMIT');
     return db;
   } catch (error) {
@@ -55,11 +71,13 @@ export function mark(
   course: number | null,
   status: Status,
   date: string,
+  started = performance.now(),
+  changes = 0,
 ) {
   db.prepare(
-    `INSERT INTO sync_status(course_id,source,last_attempt,last_success,status,error_message)
- VALUES(?,?,?,?,?,?) ON CONFLICT DO UPDATE SET last_attempt=excluded.last_attempt,
- last_success=coalesce(excluded.last_success,sync_status.last_success),status=excluded.status,error_message=excluded.error_message`,
+    `INSERT INTO sync_status(course_id,source,last_attempt,last_success,status,error_message,duration_ms,changes_count)
+ VALUES(?,?,?,?,?,?,?,?) ON CONFLICT DO UPDATE SET last_attempt=excluded.last_attempt,
+ last_success=coalesce(excluded.last_success,sync_status.last_success),status=excluded.status,error_message=excluded.error_message,duration_ms=excluded.duration_ms,changes_count=excluded.changes_count`,
   ).run(
     course,
     source,
@@ -67,6 +85,8 @@ export function mark(
     status === 'success' ? date : null,
     status,
     status === 'success' ? null : status === 'partial' ? 'Dados incompletos' : 'Falha na recolha',
+    Math.round(performance.now() - started),
+    changes,
   );
 }
 
@@ -78,16 +98,24 @@ export function reconcile(
   rows: Row[],
   date: string,
   partial = false,
+  started = performance.now(),
 ) {
   if (!sources.includes(source) || (source === 'courses') !== (course === null))
     throw new Error('Invalid sync scope');
-  const key = source === 'materials' ? 'file_key' : 'id';
-  const scope =
-    source === 'courses'
+  const type = activityType(source);
+  const table = type ? 'activities' : source;
+  const key = type ? 'moodle_id' : source === 'materials' ? 'file_key' : 'id';
+  const conflict = type ? 'course_id,type,moodle_id' : key;
+  const params = course === null ? [] : type ? [course, type] : [course];
+  const scope = type
+    ? 'course_id=? AND type=?'
+    : source === 'courses'
       ? '1'
-      : source === 'discussions'
-        ? 'forum_id IN (SELECT id FROM forums WHERE course_id=?)'
-        : 'course_id=?';
+      : source === 'grades'
+        ? 'activity_id IN (SELECT id FROM activities WHERE course_id=?)'
+        : source === 'discussions'
+          ? 'forum_id IN (SELECT id FROM forums WHERE course_id=?)'
+          : 'course_id=?';
   const clean = (v: Row[string]) =>
     typeof v === 'string' ? redact(v.replace(/https?:\/\/[^\s<>"']+/gi, '[link]')) : v;
   const seen = new Set(rows.map((r) => clean(r[key] ?? null)));
@@ -95,14 +123,40 @@ export function reconcile(
   db.exec('BEGIN IMMEDIATE');
   let changes = 0;
   try {
-    for (const row of rows) {
+    for (const input of rows) {
+      const row: Row = type ? { ...input, course_id: course, type } : { ...input };
+      if (source === 'grades') {
+        if (row.activity_id === null) {
+          const item = [course, row.id ?? null, row.name ?? null];
+          const result = db
+            .prepare(
+              `INSERT INTO activities(course_id,type,moodle_id,name) VALUES(?,'manual',?,?)
+ ON CONFLICT(course_id,type,moodle_id) DO UPDATE SET name=excluded.name,removed_at=NULL
+ WHERE name IS NOT excluded.name OR removed_at IS NOT NULL`,
+            )
+            .run(...item.map(clean));
+          changes += Number(result.changes);
+          const id = db
+            .prepare(
+              "SELECT id FROM activities WHERE course_id=? AND type='manual' AND moodle_id=?",
+            )
+            .get(course, row.id ?? null)?.id;
+          if (typeof id !== 'number') throw new Error('Invalid grade item');
+          row.activity_id = id;
+        }
+        const activity = db
+          .prepare('SELECT name FROM activities WHERE course_id=? AND id=?')
+          .get(course, row.activity_id ?? null);
+        if (!activity) throw new Error('Invalid activity');
+        if (clean(row.name ?? null) === activity.name) row.name = null;
+      }
       const fields = Object.keys(row);
       if (fields.some((f) => !/^\w+$/.test(f))) throw new Error('Coluna inválida');
       const updated = fields.filter((f) => f !== key).concat('removed_at');
       const result = db
         .prepare(
-          `INSERT INTO ${source} (${fields.join(',')}) VALUES (${fields.map(() => '?').join(',')})
- ON CONFLICT(${key}) DO UPDATE SET ${updated.map((f) => f + '=excluded.' + f).join(',')}
+          `INSERT INTO ${table} (${fields.join(',')}) VALUES (${fields.map(() => '?').join(',')})
+ ON CONFLICT(${conflict}) DO UPDATE SET ${updated.map((f) => f + '=excluded.' + f).join(',')}
  WHERE ${updated.map((f) => f + ' IS NOT excluded.' + f).join(' OR ')}`,
         )
         .run(...Object.values(row).map(clean));
@@ -110,16 +164,26 @@ export function reconcile(
     }
     if (!partial) {
       const existing = db
-        .prepare(`SELECT ${key} AS k FROM ${source} WHERE removed_at IS NULL AND ${scope}`)
-        .all(...(course === null ? [] : [course]));
-      const remove = db.prepare(`UPDATE ${source} SET removed_at=? WHERE ${key}=?`);
+        .prepare(`SELECT ${key} AS k FROM ${table} WHERE removed_at IS NULL AND ${scope}`)
+        .all(...params);
+      const remove = db.prepare(`UPDATE ${table} SET removed_at=? WHERE ${key}=? AND ${scope}`);
       for (const { k } of existing)
         if ((typeof k === 'string' || typeof k === 'number') && !seen.has(k)) {
-          remove.run(date, k);
+          remove.run(date, k, ...params);
           changes++;
         }
     }
-    mark(db, source, course, partial ? 'partial' : 'success', date);
+    if (!partial && source === 'grades') {
+      changes += Number(
+        db
+          .prepare(
+            `UPDATE activities SET removed_at=? WHERE course_id=? AND type='manual' AND removed_at IS NULL
+ AND moodle_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM grades WHERE activity_id=activities.id AND removed_at IS NULL)`,
+          )
+          .run(date, course).changes,
+      );
+    }
+    mark(db, source, course, partial ? 'partial' : 'success', date, started, changes);
     db.exec('COMMIT');
     return changes;
   } catch (error) {

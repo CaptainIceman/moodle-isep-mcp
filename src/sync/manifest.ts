@@ -26,6 +26,10 @@ const Entry = z.object({
   syncedAt: z.string(),
   status: z.literal('removido_no_moodle').optional(),
 });
+export const DownloadEntry = Entry.omit({ contextid: true, filepath: true }).extend({
+  filesize: z.number().int().nullable(),
+});
+export type DownloadState = { version: 1; files: Record<string, z.infer<typeof DownloadEntry>> };
 export type ManifestEntry = z.infer<typeof Entry>;
 
 const ManifestSchema = z.object({
@@ -85,7 +89,7 @@ export type SyncAction = 'novo' | 'atualizado' | null;
  * not in the manifest or missing locally → 'novo'; timemodified changed → 'atualizado'.
  */
 export function decide(
-  entry: ManifestEntry | undefined,
+  entry: DownloadState['files'][string] | undefined,
   remoteTimemodified: number,
   localExists: boolean,
 ): SyncAction {
@@ -98,7 +102,11 @@ export function decide(
  * Marks entries of `courseid` that were not seen in this sync as removed on
  * Moodle. Files are never deleted. Returns the local paths now marked.
  */
-export function markRemoved(manifest: Manifest, courseid: number, seen: Set<string>): string[] {
+export function markRemoved(
+  manifest: DownloadState,
+  courseid: number,
+  seen: Set<string>,
+): string[] {
   const removed: string[] = [];
   for (const [key, entry] of Object.entries(manifest.files)) {
     if (entry.courseid !== courseid || seen.has(key)) continue;
