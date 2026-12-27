@@ -111,7 +111,20 @@ test/                   # unit + MCP integration tests (fictional fixtures only)
 
 ## Installation
 
-Requirements: Node.js ≥ 20.12 and an ISEP Moodle account.
+### 1. Install Node.js and npm
+
+If you don't already have Node.js 20.12 or later and npm, follow the [official Node.js installation instructions](https://nodejs.org/en/download) for your operating system. We recommend Node.js 24 LTS, which this project tests in CI.
+
+Open a new terminal and check that both commands print a version number before continuing.
+
+```bash
+node --version
+npm --version
+```
+
+### 2. Install and build the MCP server
+
+You'll need [Git](https://git-scm.com/downloads) to clone the repository and an ISEP Moodle account to sign in.
 
 ```bash
 git clone https://github.com/CaptainIceman/moodle-isep-mcp.git
