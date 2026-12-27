@@ -4,6 +4,7 @@ import { MoodleError } from './errors.js';
 import { type Course, SiteInfo, UserCourses } from './schemas.js';
 
 export interface CourseSummary {
+  showgrades?: boolean;
   id: number;
   shortname: string;
   fullname: string;
@@ -66,6 +67,7 @@ function levenshtein(a: string, b: string): number {
 }
 
 const summary = (c: CourseSummary): CourseSummary => ({
+  ...(c.showgrades === false ? { showgrades: false } : {}),
   id: c.id,
   shortname: c.shortname,
   fullname: c.fullname,

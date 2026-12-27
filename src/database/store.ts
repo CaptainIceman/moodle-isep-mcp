@@ -104,7 +104,7 @@ export function reconcile(
   course: number | null,
   rows: Row[],
   date: string,
-  partial = false,
+  partial: boolean | 'restricted' = false,
   started = performance.now(),
   ignoredCourseIds?: ReadonlySet<number>,
 ) {
@@ -195,7 +195,7 @@ export function reconcile(
           .run(date, course).changes,
       );
     }
-    mark(db, source, course, partial ? 'partial' : 'success', date, started, changes);
+    mark(db, source, course, partial === true ? 'partial' : 'success', date, started, changes);
     db.exec('COMMIT');
     return changes;
   } catch (error) {

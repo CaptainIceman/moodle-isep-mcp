@@ -6,6 +6,8 @@ import { join } from 'node:path';
 import type { DatabaseSync } from '../src/database/cipher.js';
 import { accountPath, courseFilter, mark, openDatabase, reconcile } from '../src/database/store.js';
 import { syncDatabase, plan } from '../src/database/sync.js';
+import { resumoAcademico } from '../src/database/summary.js';
+import { grades } from '../src/moodle/academic.js';
 import { connect, textOf } from './helpers/mcp.js';
 import { mockFetch, json } from './helpers/mockFetch.js';
 import { SITE_INFO, COURSES } from './fixtures/courses.js';
@@ -328,6 +330,57 @@ describe('relational database', () => {
     );
     await syncDatabase(db, ctx.client, info, { modo: 'completa' }, NOW);
     expect(db.prepare('SELECT id FROM courses').all()).toHaveLength(0);
+  });
+  it.each([false, 0])('skips hidden grades (%s) and resumes when visible', async (showgrades) => {
+    const visible = await connect(fixture().fetch);
+    await syncDatabase(db, visible.ctx.client, info, {}, NOW);
+    const hidden = fixture({ core_enrol_get_users_courses: [{ ...course, showgrades }] });
+    const { ctx } = await connect(hidden.fetch);
+    const result = await syncDatabase(db, ctx.client, info, { modo: 'completa' }, NOW);
+    expect(result.resultados.some((r) => r.source === 'grades')).toBe(false);
+    expect(resumoAcademico(db, { dias: 7, limite: 5 }, NOW).fontes_incompletas).toEqual([]);
+    expect(db.prepare('SELECT * FROM grades WHERE removed_at IS NULL').all()).toHaveLength(2);
+    const resolved = await ctx.courses.resolve(String(course.id));
+    expect((await grades(ctx.client, info, [resolved], true)).notas).toEqual([]);
+    expect(hidden.requests.some((r) => r.body.get('wsfunction')?.startsWith('gradereport_'))).toBe(
+      false,
+    );
+    const retry = await syncDatabase(db, visible.ctx.client, info, { categorias: ['grades'] }, NOW);
+    expect(retry.resultados.at(-1)).toMatchObject({ source: 'grades', status: 'success' });
+    expect(db.prepare("SELECT * FROM sync_status WHERE source='grades_hidden'").all()).toEqual([]);
+  });
+  it('updates visible assignments without removing inaccessible ones or hiding other errors', async () => {
+    const initial = await connect(fixture().fetch);
+    await syncDatabase(db, initial.ctx.client, info, {}, NOW);
+    const warning = { warningcode: '1', message: 'No access rights in module context' };
+    const run = async (response: unknown) => {
+      const { ctx } = await connect(fixture({ mod_assign_get_assignments: response }).fetch);
+      const data = await syncDatabase(db, ctx.client, info, { categorias: ['assignments'] }, NOW);
+      return data.resultados.find((r) => r.source === 'assignments');
+    };
+    const original = ASSIGNMENTS.courses[0]!;
+    const courses = [
+      { ...original, assignments: [{ ...original.assignments[0]!, name: 'Updated' }] },
+    ];
+    expect(await run({ courses, warnings: [warning] })).toMatchObject({
+      status: 'success',
+      access_warnings: 1,
+    });
+    expect(
+      await run({ courses: [{ ...original, assignments: [] }], warnings: [warning] }),
+    ).toMatchObject({ status: 'success', changes: 0 });
+    expect(
+      db
+        .prepare(
+          "SELECT name FROM activities WHERE type='assignment' AND removed_at IS NULL ORDER BY moodle_id",
+        )
+        .all()
+        .map((row) => row.name),
+    ).toEqual(['Updated', original.assignments[1]!.name, original.assignments[2]!.name]);
+    expect(
+      await run({ courses, warnings: [warning, { warningcode: '1', message: 'Other' }] }),
+    ).toMatchObject({ status: 'partial' });
+    expect(await run({ courses: [], warnings: [warning] })).toMatchObject({ status: 'error' });
   });
   it('retries missing sources without a second full pass', async () => {
     const failure = { exception: 'moodle_exception', errorcode: 'denied', message: 'unavailable' };

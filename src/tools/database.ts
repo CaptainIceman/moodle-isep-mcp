@@ -94,6 +94,7 @@ export function registerDatabase(server: McpServer, ctx: ToolContext) {
             course_id: z.number().nullable(),
             status: z.enum(['success', 'partial', 'error']),
             changes: z.number(),
+            access_warnings: z.number().optional(),
           }),
         ),
       },
@@ -119,7 +120,18 @@ export function registerDatabase(server: McpServer, ctx: ToolContext) {
                 ') — ' +
                 (r.status === 'partial' ? 'incompleta' : 'falhou'),
             );
-          return ok([changes + ' registo(s) alterado(s) no SQLite.', ...warnings].join('\n'), data);
+          const restrictions = data.resultados
+            .filter((r) => r.access_warnings)
+            .map(
+              (r) =>
+                `Trabalhos (${r.course_id}) — ${r.access_warnings} aviso(s) de acesso restrito.`,
+            );
+          return ok(
+            [changes + ' registo(s) alterado(s) no SQLite.', ...warnings, ...restrictions].join(
+              '\n',
+            ),
+            data,
+          );
         } finally {
           db.close();
         }

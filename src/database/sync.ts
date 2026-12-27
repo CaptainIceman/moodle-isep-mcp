@@ -38,7 +38,23 @@ export interface Selection {
   categorias?: Source[];
   modo?: 'auto' | 'completa' | 'parcial';
 }
-type Result = { source: Source; course_id: number | null; status: Status; changes: number };
+type Result = {
+  source: Source;
+  course_id: number | null;
+  status: Status;
+  changes: number;
+  access_warnings?: number;
+};
+function isAccessWarning(w: unknown) {
+  return (
+    typeof w === 'object' &&
+    w !== null &&
+    'warningcode' in w &&
+    (w.warningcode === '1' || w.warningcode === 1) &&
+    'message' in w &&
+    w.message === 'No access rights in module context'
+  );
+}
 const iso = (s?: number | null) => (s ? new Date(s * 1000).toISOString() : null);
 
 export function plan(selected: Source[]) {
@@ -72,6 +88,7 @@ export async function syncDatabase(
   let courses;
   const eligible = courseFilter(db, now);
   const excluded = new Set<number>();
+  const hiddenGrades = new Set<number>();
   const knownCourses = new Set(
     db
       .prepare('SELECT id FROM courses WHERE removed_at IS NULL')
@@ -84,6 +101,7 @@ export async function syncDatabase(
     )
       .filter((c) => {
         if (!eligible(c)) excluded.add(c.id);
+        if (c.showgrades === false) hiddenGrades.add(c.id);
         return c.visible === 1 && !excluded.has(c.id);
       })
       .map(({ id, shortname, fullname }) => ({ id, shortname, fullname }));
@@ -107,6 +125,7 @@ export async function syncDatabase(
     async function collect(source: Source, start: number) {
       const rows: Row[] = [];
       let partial = false;
+      let accessWarnings = 0;
       switch (source) {
         case 'assignments': {
           const res = await client.call(
@@ -115,7 +134,9 @@ export async function syncDatabase(
             AssignmentsResponse,
           );
           const tasks = res.courses.find((c) => c.id === course_id)?.assignments;
-          if (!tasks || res.warnings?.length) throw new Error('Trabalhos incompletos');
+          if (!tasks) throw new Error('Trabalhos incompletos');
+          accessWarnings = res.warnings?.filter(isAccessWarning).length ?? 0;
+          partial = accessWarnings !== (res.warnings?.length ?? 0);
           const { state, submittedAt } = await submissionStates(
             client,
             info,
@@ -297,8 +318,23 @@ export async function syncDatabase(
         default:
           throw new Error('Categoria inválida');
       }
-      const changes = reconcile(db, source, course_id, rows, date, partial, start);
-      results.push({ source, course_id, status: partial ? 'partial' : 'success', changes });
+      // Missing entries may be inaccessible rather than deleted.
+      const changes = reconcile(
+        db,
+        source,
+        course_id,
+        rows,
+        date,
+        partial || (accessWarnings ? 'restricted' : false),
+        start,
+      );
+      results.push({
+        source,
+        course_id,
+        status: partial ? 'partial' : 'success',
+        changes,
+        ...(accessWarnings ? { access_warnings: accessWarnings } : {}),
+      });
     }
     async function run(source: Source) {
       if (done.has(source)) return;
@@ -326,7 +362,23 @@ export async function syncDatabase(
         if (row?.status !== 'success') scheduled.add(source);
       }
     }
-    for (const source of plan([...scheduled])) await run(source);
+    for (const source of plan([...scheduled])) {
+      if (source === 'grades' && hiddenGrades.has(course_id)) {
+        // A visibility check is not a grade refresh. Keep cached grades untouched.
+        db.prepare(
+          `INSERT INTO sync_status(course_id,source,last_attempt,status,changes_count)
+          VALUES(?,'grades_hidden',?,'success',0)
+          ON CONFLICT(course_id,source) DO UPDATE SET last_attempt=excluded.last_attempt`,
+        ).run(course_id, date);
+        db.prepare("DELETE FROM sync_status WHERE course_id=? AND source='grades'").run(course_id);
+        continue;
+      }
+      if (source === 'grades')
+        db.prepare("DELETE FROM sync_status WHERE course_id=? AND source='grades_hidden'").run(
+          course_id,
+        );
+      await run(source);
+    }
   }
   const partial = results.some((r) => r.status !== 'success');
   if (full && !selection.cadeira)

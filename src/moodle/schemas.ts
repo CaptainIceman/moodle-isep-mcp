@@ -26,6 +26,10 @@ export const Course = z.object({
   fullname: z.string(),
   // 1 = visible to students. Absent on some versions, so default to visible.
   visible: z.number().int().default(1),
+  showgrades: z
+    .union([z.boolean(), z.literal(0), z.literal(1)])
+    .transform(Boolean)
+    .optional(),
 });
 export type Course = z.infer<typeof Course>;
 

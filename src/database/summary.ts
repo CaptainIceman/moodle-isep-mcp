@@ -93,7 +93,8 @@ function coverage(db: DatabaseSync, course: number | null, now: Date) {
     }
     const id = Number(row.id);
     const set = complete.get(id) ?? new Set<string>();
-    if (row.status === 'success') set.add(String(row.source));
+    if (row.status === 'success')
+      set.add(row.source === 'grades_hidden' ? 'grades' : String(row.source));
     complete.set(id, set);
   }
   if (!courses) missing.add('courses');

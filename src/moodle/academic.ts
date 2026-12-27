@@ -153,6 +153,8 @@ export async function grades(
   details: boolean,
 ) {
   const userid = info.userid;
+  courses = courses.filter((c) => c.showgrades !== false);
+  if (!courses.length) return { resumo: !details, notas: [] };
   const course = courses[0];
   if (details && course && available(info, 'gradereport_user_get_grade_items')) {
     const response = await client.call(
