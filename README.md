@@ -2,7 +2,9 @@
 
 [![CI](https://github.com/CaptainIceman/moodle-isep-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/CaptainIceman/moodle-isep-mcp/actions/workflows/ci.yml)
 
-A local, **read-only** [Model Context Protocol](https://modelcontextprotocol.io) server that lets Claude answer "what do I have to hand in this week?" and keep a local copy of course materials, using the official Moodle Web Services API of ISEP (Instituto Superior de Engenharia do Porto).
+A local [Model Context Protocol](https://modelcontextprotocol.io) server for ISEP (Instituto Superior de Engenharia do Porto). It gives AI assistants **read-only access to Moodle** through the official Web Services API. Ask "What do I have to hand in this week?" or save course materials to your computer.
+
+**Compatibility** depends on the app you use with your AI model. Any MCP client that can launch a local server over `stdio` and call its tools can use this project. Claude Code and Claude Desktop are two examples.
 
 > **The problem:** with 15+ courses, deadlines and slides are scattered across dozens of Moodle pages, and finding out what changed means opening each course by hand.
 
@@ -76,7 +78,7 @@ Check `resultados_parciais` before assuming coverage is complete. Keep the same 
 
 ```mermaid
 flowchart LR
-    C["Claude Code / Claude Desktop"] -- "MCP over stdio" --> T
+    C["Local MCP client"] -- "MCP over stdio" --> T
 
     subgraph S["moodle-isep-mcp (local process)"]
         T["Tools<br/>listar_cadeiras · prazos · listar_materiais<br/>ficheiros_recentes · sincronizar_ficheiros<br/>listar_foruns · discussoes_recentes · ler_discussao<br/>estado_entregas · notas · tentativas_questionarios"]
@@ -146,7 +148,11 @@ stay unstaged. If formatting fails, fix the reported error and retry the commit.
 
 The credential is scoped to the configuration file path and Moodle URL. After moving the file or changing sites, run `npm run get-token` again. To move an existing token out of `.env`, run `npm run get-token -- --migrate` (add `--local` for the Windows local file). The helper verifies the saved credential before replacing the file.
 
-### Connect to Claude Code
+### Connect your AI assistant
+
+In your client's MCP settings, add a local server named `moodle-isep`. Select `stdio` as the transport, set the command to `node` and pass the absolute path to `dist/index.js` as the only argument. If your client only accepts a remote server URL, it cannot connect directly to this server.
+
+#### Example with Claude Code
 
 ```bash
 claude mcp add -s user moodle-isep -- node /absolute/path/to/moodle-isep-mcp/dist/index.js
@@ -154,7 +160,7 @@ claude mcp add -s user moodle-isep -- node /absolute/path/to/moodle-isep-mcp/dis
 
 Start a new session and ask: _"o que tenho para entregar esta semana?"_
 
-### Connect to Claude Desktop
+#### Example with Claude Desktop
 
 Add to `~/Library/Application Support/Claude/claude_desktop_config.json` (macOS) or `%APPDATA%\Claude\claude_desktop_config.json` (Windows), then restart the app:
 
@@ -172,7 +178,7 @@ Add to `~/Library/Application Support/Claude/claude_desktop_config.json` (macOS)
 ## Design decisions & trade-offs
 
 - **Official Web Services API, not scraping.** Stable, typed JSON and the same token the Moodle mobile app uses. The cost: only functions enabled for the `moodle_mobile_app` service are available.
-- **stdio transport, local only.** No port is opened and nothing is exposed to the network; the server lives and dies with the Claude client. Remote/multi-user setups are out of scope.
+- **Local stdio transport.** The MCP client starts the server as a local process and communicates through standard input and output. The server opens no listening port.
 - **One gatekeeper (`MoodleClient`).** Allowlist, rate limiting, retries, error mapping and redaction live in one place instead of being repeated in each tool.
 - **Moodle errors arrive as HTTP 200.** Every response is checked for `{exception, errorcode, message}` and mapped to typed errors (`invalidtoken` → `TokenInvalidError`). Retries happen only on network errors and 5xx, never on Moodle errors.
 - **zod at the boundaries.** Tool inputs and Moodle responses are validated; unknown fields are ignored, missing required fields fail loudly.
