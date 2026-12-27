@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { ConfigError, loadConfig } from './config.js';
+import { ConfigError, loadStoredConfig } from './config.js';
 import { createContext, createServer } from './server.js';
 import { logger } from './util/logger.js';
 import { redactError } from './util/redact.js';
@@ -18,7 +18,7 @@ const envPath = findEnv(resolve(dirname(fileURLToPath(import.meta.url)), '..'));
 if (existsSync(envPath)) process.loadEnvFile(envPath);
 
 async function main(): Promise<void> {
-  const config = loadConfig();
+  const config = loadStoredConfig(envPath);
   const server = createServer(createContext(config));
   await server.connect(new StdioServerTransport());
   logger.info('moodle-isep MCP server running on stdio');

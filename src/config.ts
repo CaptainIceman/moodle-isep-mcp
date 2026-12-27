@@ -1,3 +1,4 @@
+import { readToken } from './util/tokenStore.js';
 import { homedir } from 'node:os';
 import { resolve } from 'node:path';
 import { z } from 'zod';
@@ -40,7 +41,7 @@ export class ConfigError extends Error {
  * Validates configuration from environment variables. Throws a ConfigError
  * listing every problem; never includes the token value in the message.
  */
-export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+export function loadConfig(env: NodeJS.ProcessEnv): Config {
   // Treat empty strings as "not set" so defaults apply.
   const cleaned = Object.fromEntries(
     Object.entries(env).filter(([k, v]) => k.startsWith('MOODLE_') && v !== ''),
@@ -63,4 +64,19 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     timeoutMs: c.MOODLE_TIMEOUT_MS,
     maxFileBytes: Math.floor(c.MOODLE_MAX_FILE_MB * 1024 * 1024),
   };
+}
+
+export function loadStoredConfig(path: string): Config {
+  const site = process.env.MOODLE_URL;
+  let token: string | null = null;
+  try {
+    if (site) token = readToken(path, site);
+  } catch {
+    throw new ConfigError(
+      'Não foi possível consultar o gestor de credenciais. Verifica o acesso e o MOODLE_URL.',
+    );
+  }
+  if (!token)
+    throw new ConfigError('Token indisponível. Executa npm run get-token para esta configuração.');
+  return loadConfig({ ...process.env, MOODLE_TOKEN: token });
 }

@@ -1,14 +1,24 @@
+import { saveToken } from '../src/util/tokenStore.js';
+import { tempPathFor } from '../src/util/atomicWrite.js';
+import { parseEnv } from 'node:util';
 import { envPath } from '../src/util/envPath.js';
 /**
  * Interactive helper: asks for the student number and password, calls
- * POST /login/token.php (service=moodle_mobile_app) and writes ONLY the
- * `token` to .env.
+ * POST /login/token.php (service=moodle_mobile_app) and stores only the
+ * `token` in the system keyring.
  *
  * - The password is read without echo and is never stored or logged.
  * - The `privatetoken` in the response is discarded.
  * - The token is never printed.
  */
-import { mkdirSync, chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  renameSync,
+  unlinkSync,
+  existsSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -106,13 +116,41 @@ function readHidden(prompt: string): Promise<string> {
   });
 }
 
+export function persistToken(path: string, existing: string, baseUrl: string, token: string) {
+  const clean = existing.replace(/^[ \t]*(?:export[ \t]+)?MOODLE_TOKEN[ \t]*=.*(?:\r?\n|$)/gm, '');
+  const content = upsertEnvVar(clean, 'MOODLE_URL', baseUrl);
+  if (
+    content.includes(token) ||
+    parseEnv(content).MOODLE_TOKEN !== undefined ||
+    parseEnv(content).MOODLE_URL !== baseUrl
+  )
+    throw new TokenRequestError('Verifica o formato do .env.');
+  mkdirSync(dirname(path), { recursive: true });
+  const tmp = tempPathFor(path);
+  writeFileSync(tmp, content, { flag: 'wx', mode: 0o600 });
+  try {
+    saveToken(path, baseUrl, token);
+    renameSync(tmp, path);
+  } finally {
+    if (existsSync(tmp)) unlinkSync(tmp);
+  }
+}
+
 async function main(): Promise<void> {
   const existing = existsSync(ENV_PATH)
     ? readFileSync(ENV_PATH, 'utf8')
     : existsSync(EXAMPLE_PATH)
       ? readFileSync(EXAMPLE_PATH, 'utf8')
       : '';
-  const baseUrl = process.env.MOODLE_URL ?? readEnvVar(existing, 'MOODLE_URL') ?? DEFAULT_URL;
+  const config = parseEnv(existing);
+  if (process.argv.includes('--migrate')) {
+    if (!config.MOODLE_URL || !config.MOODLE_TOKEN)
+      throw new TokenRequestError('Falta o token ou o URL no ficheiro de configuração.');
+    persistToken(ENV_PATH, existing, config.MOODLE_URL, config.MOODLE_TOKEN);
+    process.stdout.write('Token transferido e verificado.\n');
+    return;
+  }
+  const baseUrl = process.env.MOODLE_URL ?? config.MOODLE_URL ?? DEFAULT_URL;
 
   process.stdout.write(`Obter token do Moodle (${baseUrl})\n`);
   const rl = createInterface({ input: process.stdin, output: process.stdout });
@@ -125,12 +163,8 @@ async function main(): Promise<void> {
 
   const token = await requestToken(baseUrl, username, password);
 
-  let content = upsertEnvVar(existing, 'MOODLE_TOKEN', token);
-  if (!readEnvVar(content, 'MOODLE_URL')) content = upsertEnvVar(content, 'MOODLE_URL', baseUrl);
-  mkdirSync(dirname(ENV_PATH), { recursive: true });
-  writeFileSync(ENV_PATH, content, { mode: 0o600 });
-  chmodSync(ENV_PATH, 0o600);
-  process.stdout.write('Token guardado em ' + ENV_PATH + '. O token permanece oculto.\n');
+  persistToken(ENV_PATH, existing, baseUrl, token);
+  process.stdout.write('Token guardado no gestor de credenciais.\n');
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

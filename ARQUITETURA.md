@@ -98,7 +98,7 @@ Estas funções são "puras" sempre que possível (recebem dados e devolvem dado
 
 ### `scripts/get-token.ts`: obter o token
 
-Pede o número de aluno e a password (sem a mostrar), chama `POST /login/token.php` com `service=moodle_mobile_app` e grava **só** o `token` no `.env`, com permissões `600`. A password não é guardada nem escrita em lado nenhum, e o `privatetoken` é descartado.
+Pede o número de aluno e a password (sem a mostrar), chama `POST /login/token.php` com `service=moodle_mobile_app` e guarda o token no gestor de credenciais do sistema, associado ao caminho da configuração e ao URL do Moodle. A password não é guardada nem escrita em lado nenhum, e o `privatetoken` é descartado.
 
 **Porquê o número de aluno:** testei e o email institucional dá `invalidlogin`. A página "Chaves de segurança" não existe no Moodle do ISEP, por isso o `token.php` é a forma oficial de obter o token.
 
@@ -162,7 +162,7 @@ O esquema valida as datas de abertura e fecho e só permite contagens de tentati
 
 O módulo `cipher.ts` usa SQLCipher através de `@signalapp/sqlcipher` (AGPL-3.0-only). O módulo `keyring.ts` guarda uma chave aleatória de 32 bytes no gestor de credenciais do sistema através de `@napi-rs/keyring`. A entrada é identificada pelo hash do caminho absoluto. A aplicação só gera uma chave quando cria uma base ou converte uma base em claro.
 
-O MCP recusa bases sem cifragem ou incompatíveis. A simulação não altera os dados. Os documentos descarregados e o token do Moodle ficam fora desta proteção.
+O MCP recusa bases sem cifragem ou incompatíveis. A simulação não altera os dados. O token tem uma entrada própria no gestor de credenciais. A cifragem da base não abrange os documentos descarregados.
 
 ### Vistas SQLite
 

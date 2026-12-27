@@ -7,7 +7,7 @@ import { envPath as findEnv } from '../../src/util/envPath.js';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { loadConfig } from '../../src/config.js';
+import { loadStoredConfig } from '../../src/config.js';
 import { SiteInfo } from '../../src/moodle/schemas.js';
 import { createContext } from '../../src/server.js';
 import { listarCadeiras } from '../../src/tools/listarCadeiras.js';
@@ -15,10 +15,10 @@ import { prazos } from '../../src/tools/prazos.js';
 
 const envPath = findEnv(resolve(import.meta.dirname, '../..'));
 if (existsSync(envPath)) process.loadEnvFile(envPath);
-const enabled = !process.env.CI && Boolean(process.env.MOODLE_TOKEN);
+const enabled = !process.env.CI && Boolean(process.env.MOODLE_URL);
 
 describe.skipIf(!enabled)('live Moodle', () => {
-  const ctx = enabled ? createContext(loadConfig()) : (undefined as never);
+  const ctx = enabled ? createContext(loadStoredConfig(envPath)) : (undefined as never);
 
   it('site info: token works and the required functions are available', async () => {
     const info = await ctx.client.call('core_webservice_get_site_info', {}, SiteInfo);

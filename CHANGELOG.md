@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Store the Moodle token in the system keyring and verify it before removing its plaintext configuration entry.
+
 - SQLCipher encryption for local academic databases with per-database keys in the operating system credential store.
 
 - SQLite triggers for local updates and two MCP tools, `consultar_novidades` and `resumo_academico`, with per-course filters and sync coverage warnings.

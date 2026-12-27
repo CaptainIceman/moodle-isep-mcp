@@ -1,6 +1,6 @@
 # moodle-isep-mcp
 
-[![CI](https://github.com/Joanabraga12/moodle-isep-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/Joanabraga12/moodle-isep-mcp/actions/workflows/ci.yml)
+[![CI](https://github.com/CaptainIceman/moodle-isep-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/CaptainIceman/moodle-isep-mcp/actions/workflows/ci.yml)
 
 A local, **read-only** [Model Context Protocol](https://modelcontextprotocol.io) server that lets Claude answer "what do I have to hand in this week?" and keep a local copy of course materials, using the official Moodle Web Services API of ISEP (Instituto Superior de Engenharia do Porto).
 
@@ -36,7 +36,7 @@ File sync and local academic tools require SQLCipher and an available system key
 
 The first sync creates a separate file per Moodle host and account in `%LOCALAPPDATA%/moodle-isep-mcp/databases` or `$XDG_DATA_HOME/moodle-isep-mcp/databases` (default base on Unix is `~/.local/share`). Use `MOODLE_SQLITE_DIR` for another directory or `MOODLE_SQLITE_PATH=off` to disable database tools and file sync. Existing query tools still consult Moodle.
 
-SQLCipher encrypts the database with a random 256-bit key stored in Windows Credential Manager, macOS Keychain or Linux Secret Service. Keep the system keyring available and the database at the same path. **Losing the key makes the stored data inaccessible.** The app stops if it cannot retrieve the key for an encrypted file. Downloaded files and the Moodle token remain outside this protection.
+SQLCipher encrypts the database with a random 256-bit key stored in Windows Credential Manager, macOS Keychain or Linux Secret Service. Keep the system keyring available and the database at the same path. **Losing the key makes the stored data inaccessible.** The app stops if it cannot retrieve the key for an encrypted file. The system keyring stores the Moodle token in a separate entry. SQLCipher does not encrypt downloaded files.
 
 The SQLite views cover grades by course, pending activities, upcoming deadlines (including extensions), unread notifications and removed items.
 
@@ -108,7 +108,7 @@ test/                   # unit + MCP integration tests (fictional fixtures only)
 Requirements: Node.js ≥ 20.12 and an ISEP Moodle account.
 
 ```bash
-git clone https://github.com/Joanabraga12/moodle-isep-mcp.git
+git clone https://github.com/CaptainIceman/moodle-isep-mcp.git
 cd moodle-isep-mcp
 npm ci
 cp .env.example .env
@@ -117,9 +117,9 @@ npm run build
 npm run test:live   # optional: checks the token against the real Moodle (read-only)
 ```
 
-`npm run get-token` uses the **student number** as username (the institutional email returns `invalidlogin`). The password is read without echo, sent once to `/login/token.php` and never stored. Only `token` is written to `.env` (mode `600`); `privatetoken` is discarded.
+`npm run get-token` uses the **student number** as username (the institutional email returns `invalidlogin`). The password is read without echo, sent once to `/login/token.php` and never stored. The OS credential manager stores the token separately from the database key. The helper discards `privatetoken`.
 
-On Windows, if your workspace syncs to OneDrive, skip the copy step and run `npm run get-token -- --local` to store the token in `%LOCALAPPDATA%/moodle-isep-mcp/.env`. The server and live tests prefer an existing project `.env` and otherwise use this local file.
+On Windows, if your workspace syncs to OneDrive, skip the copy step and run `npm run get-token -- --local` to store non-secret settings in `%LOCALAPPDATA%/moodle-isep-mcp/.env`. The server and live tests prefer an existing project `.env` and otherwise use this local file.
 
 ### Formatting before commits
 
@@ -130,17 +130,17 @@ stay unstaged. If formatting fails, fix the reported error and retry the commit.
 
 ### Configuration
 
-| Variable                | Required | Default        | Description                           |
-| ----------------------- | -------- | -------------- | ------------------------------------- |
-| `MOODLE_URL`            | yes      | —              | `https://moodle.isep.ipp.pt`          |
-| `MOODLE_TOKEN`          | yes      | —              | `moodle_mobile_app` service token     |
-| `MOODLE_DOWNLOAD_DIR`   | no       | `~/MoodleISEP` | Sync destination                      |
-| `MOODLE_RATE_LIMIT_RPS` | no       | `2`            | Max requests per second (API + files) |
-| `MOODLE_CACHE_TTL_S`    | no       | `300`          | In-memory cache lifetime              |
-| `MOODLE_TIMEOUT_MS`     | no       | `15000`        | Per-request timeout                   |
-| `MOODLE_MAX_FILE_MB`    | no       | `200`          | Larger files are skipped and reported |
+| Variable     | Required | Default | Description                  |
+| ------------ | -------- | ------- | ---------------------------- |
+| `MOODLE_URL` | yes      | —       | `https://moodle.isep.ipp.pt` |
 
-The server reads `.env` from the project folder, whatever directory the client starts it in.
+| `MOODLE_DOWNLOAD_DIR` | no | `~/MoodleISEP` | Sync destination |
+| `MOODLE_RATE_LIMIT_RPS` | no | `2` | Max requests per second (API + files) |
+| `MOODLE_CACHE_TTL_S` | no | `300` | In-memory cache lifetime |
+| `MOODLE_TIMEOUT_MS` | no | `15000` | Per-request timeout |
+| `MOODLE_MAX_FILE_MB` | no | `200` | Larger files are skipped and reported |
+
+The credential is scoped to the configuration file path and Moodle URL. After moving the file or changing sites, run `npm run get-token` again. To move an existing token out of `.env`, run `npm run get-token -- --migrate` (add `--local` for the Windows local file). The helper verifies the saved credential before replacing the file.
 
 ### Connect to Claude Code
 
@@ -182,8 +182,10 @@ Add to `~/Library/Application Support/Claude/claude_desktop_config.json` (macOS)
 
 The server acts with the student's identity, so security is a functional requirement.
 
+- **Credential storage.** The MCP stores the Moodle token and database key in separate entries in Windows Credential Manager, macOS Keychain or Linux Secret Service. The `get-token` helper verifies that it can retrieve the token before removing it from `.env`. See [Known limitations](#known-limitations) for risks if an attacker gains access to the keyring or the MCP process.
+- **Database encryption.** SQLCipher encrypts each local database with its own randomly generated 256-bit key. If the key is unavailable, the MCP stops the sync. Downloaded documents remain ordinary files outside the encrypted database.
 - **Read-only, enforced in code.** `MoodleClient` accepts only twelve read-only `wsfunction`s; anything else throws before a request is made, and a test fails if the list changes. `tool_mobile_get_autologin_key`, every forum write function and `mod_forum_view_*` (which would log views on the user's behalf) are deliberately excluded.
-- **The token never leaks.** It travels in the POST body (not the URL), is only appended to `pluginfile.php` URLs on the configured host, and `redact()` masks it — and any `token=`/`wstoken=`/`privatetoken=` parameter — in every log line, error and tool output.
+- **Token handling.** It travels in the POST body (not the URL), is only appended to `pluginfile.php` URLs on the configured host, and `redact()` masks it — and any `token=`/`wstoken=`/`privatetoken=` parameter — in every log line, error and tool output.
 - **stdout is sacred.** With stdio, stdout is the MCP channel; all logging goes to stderr, and ESLint forbids `console.log`.
 - **Untrusted names.** Course, section and file names are sanitised (`..`, separators, control characters, characters invalid on macOS/Windows, reserved Windows names, length limits) and every final path is checked to stay inside `MOODLE_DOWNLOAD_DIR`.
 - **Moodle content is data, not instructions.** Tool descriptions tell the model that titles and forum posts come from third parties (teachers and other students). Forum HTML is converted to plain text (no scripts, links or images survive) and long posts are truncated; download and attachment URLs are never returned to the model.
@@ -201,6 +203,7 @@ Integration tests start the real MCP server and talk to it through an in-memory 
 
 ## Known limitations
 
+- **Credential storage limitations.** Although the Moodle token and database encryption key are securely stored in the operating system's credential manager, applications with sufficient permissions may also retrieve them. If the MCP process itself is compromised, an attacker may gain access to the credentials while they are being used. The level of protection depends on the operating system and its security policies.
 - Submission status, grade reports and quiz attempts depend on token and course permissions.
 - Calendar data comes from _action events_ (things you must do: submit, attempt a quiz). Plain course events with no action, such as an exam date typed into the calendar, are not listed.
 - Forum attachments are listed by name but not downloaded. The unread count is only meaningful if forum read-tracking is enabled in the user's Moodle preferences.
