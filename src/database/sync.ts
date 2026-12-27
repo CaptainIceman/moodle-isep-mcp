@@ -24,6 +24,7 @@ import { manifestKey } from '../sync/manifest.js';
 import { htmlToText } from '../util/html.js';
 import {
   activityType,
+  courseFilter,
   mark,
   reconcile,
   sources,
@@ -69,6 +70,8 @@ export async function syncDatabase(
   const selected = plan(full ? [...sources] : (selection.categorias ?? ['assignments', 'forums']));
   const results: Result[] = [];
   let courses;
+  const eligible = courseFilter(db, now);
+  const excluded = new Set<number>();
   const knownCourses = new Set(
     db
       .prepare('SELECT id FROM courses WHERE removed_at IS NULL')
@@ -79,9 +82,12 @@ export async function syncDatabase(
     courses = (
       await client.call('core_enrol_get_users_courses', { userid: info.userid }, UserCourses)
     )
-      .filter((c) => c.visible === 1)
+      .filter((c) => {
+        if (!eligible(c)) excluded.add(c.id);
+        return c.visible === 1 && !excluded.has(c.id);
+      })
       .map(({ id, shortname, fullname }) => ({ id, shortname, fullname }));
-    const changes = reconcile(db, 'courses', null, courses, date, false, started);
+    const changes = reconcile(db, 'courses', null, courses, date, false, started, excluded);
     results.push({ source: 'courses', course_id: null, status: 'success', changes });
   } catch (e) {
     mark(db, 'courses', null, 'error', date, started);

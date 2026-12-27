@@ -44,6 +44,10 @@ The SQLite views cover grades by course, pending activities, upcoming deadlines 
 
 Use `listar_removidos` after syncing to query the SQLite view `removed_items`. For example, `{"categorias":["materials","courses","grades","forums"]}` filters by source. You can also specify `cadeira_id` and pass `proximo_inicio` as `inicio` for the next page. Restored items disappear from the view. The timestamp reflects detection, which can also result from a change in visibility.
 
+Academic and file sync default to the current academic year. Spaces without a recognizable year remain eligible. Changing the filter preserves previously stored content.
+
+The SQLite `preferences` table accepts JSON arrays. Use `included_academic_years` (e.g. `["2025/2026"]`) for entire previous years or `included_courses` (e.g. `[101,102]`) for individual Moodle course IDs. IDs in `excluded_courses` always take precedence.
+
 ### Local updates and academic summary
 
 Run `sincronizar_dados` before using the two local tools. The first successful sync per course and category establishes a baseline. Later changes create local notifications in the same SQLite transaction. The tools use Moodle site info to identify the account, then query SQLite. They report missing or incomplete categories and flag data older than 24 hours.

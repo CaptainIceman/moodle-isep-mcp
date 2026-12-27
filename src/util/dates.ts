@@ -30,7 +30,7 @@ const partsFormatter = new Intl.DateTimeFormat('en-CA', {
 // Fixed table so output does not depend on the ICU data bundled with Node.
 const WEEKDAYS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'] as const;
 
-function lisbonParts(date: Date): Parts {
+export function lisbonParts(date: Date): Parts {
   const get = (type: Intl.DateTimeFormatPartTypes): string =>
     partsFormatter.formatToParts(date).find((p) => p.type === type)?.value ?? '';
   // "GMT" (winter) or "GMT+01:00" (summer)

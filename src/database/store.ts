@@ -1,3 +1,6 @@
+import { z } from 'zod';
+import { lisbonParts } from '../util/dates.js';
+import type { CourseSummary } from '../moodle/courses.js';
 import { openCipher } from './cipher.js';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -45,6 +48,30 @@ export function openDatabase(path: string) {
   }
 }
 
+export function courseFilter(db: DatabaseSync | undefined, now: Date) {
+  const read = (key: string) =>
+    JSON.parse(
+      String(db?.prepare('SELECT value FROM preferences WHERE key=?').get(key)?.value ?? '[]'),
+    ) as unknown;
+  const ids = z.array(z.number().int().positive());
+  const excluded = new Set(ids.parse(read('excluded_courses')));
+  const included = new Set(ids.parse(read('included_courses')));
+  const years = new Set(z.array(z.string()).parse(read('included_academic_years')));
+  const { year, month } = lisbonParts(now);
+  const start = month >= 9 ? year : year - 1;
+  return (course: CourseSummary) => {
+    if (excluded.has(course.id)) return false;
+    if (included.has(course.id)) return true;
+    const match = /\b(20\d{2})\s*[/–-]\s*(20\d{2}|\d{2})\b/.exec(
+      course.fullname + ' ' + course.shortname,
+    );
+    if (!match) return true;
+    const first = Number(match[1]);
+    if (Number(match[2]) % 100 !== (first + 1) % 100) return true;
+    return first === start || (first < start && years.has(first + '/' + (first + 1)));
+  };
+}
+
 export function mark(
   db: DatabaseSync,
   source: Source | 'full',
@@ -79,6 +106,7 @@ export function reconcile(
   date: string,
   partial = false,
   started = performance.now(),
+  ignoredCourseIds?: ReadonlySet<number>,
 ) {
   if (!sources.includes(source) || (source === 'courses') !== (course === null))
     throw new Error('Invalid sync scope');
@@ -100,6 +128,10 @@ export function reconcile(
     typeof v === 'string' ? redact(v.replace(/https?:\/\/[^\s<>"']+/gi, '[link]')) : v;
   const seen = new Set(rows.map((r) => clean(r[key] ?? null)));
   if (seen.has(null) || seen.size !== rows.length) throw new Error('Identificadores inválidos');
+  // Skipping a course by preference is not a removal on Moodle.
+  if (source === 'courses' && ignoredCourseIds) {
+    for (const id of ignoredCourseIds) seen.add(id);
+  }
   db.exec('BEGIN IMMEDIATE');
   let changes = 0;
   try {

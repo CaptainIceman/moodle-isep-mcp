@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { DatabaseSync } from '../src/database/cipher.js';
-import { accountPath, mark, openDatabase, reconcile } from '../src/database/store.js';
+import { accountPath, courseFilter, mark, openDatabase, reconcile } from '../src/database/store.js';
 import { syncDatabase, plan } from '../src/database/sync.js';
 import { connect, textOf } from './helpers/mcp.js';
 import { mockFetch, json } from './helpers/mockFetch.js';
@@ -280,6 +280,54 @@ describe('relational database', () => {
     expect(status).toMatchObject({ status: 'error', last_success: NOW.toISOString() });
     expect(JSON.stringify(status)).not.toContain('secret');
     expect(db.prepare('SELECT * FROM grades').all()).toHaveLength(2);
+  });
+  it('switches academic years at Lisbon midnight and supports year and course exceptions', () => {
+    const old = { ...course, fullname: 'Course 2025/2026' };
+    const current = { ...course, id: 102, shortname: 'NEW 2026/27' };
+    const next = { ...course, id: 103, fullname: 'Course 2027-2028' };
+    const spaces = [old, current, next, COURSES[3]!];
+    const selected = (time = '2026-08-31T23:00:00Z') =>
+      spaces.filter(courseFilter(db, new Date(time))).map((c) => c.id);
+    expect(selected('2026-08-31T22:59:59Z')).toEqual([101, 104]);
+    expect(selected()).toEqual([102, 104]);
+    db.exec(`INSERT INTO preferences VALUES('included_courses','[101]')`);
+    expect(selected()).toEqual([101, 102, 104]);
+    db.exec(
+      `DELETE FROM preferences; INSERT INTO preferences VALUES('included_academic_years','["2025/2026"]')`,
+    );
+    expect(selected()).toEqual([101, 102, 104]);
+    db.exec(`INSERT INTO preferences VALUES('excluded_courses','[101]')`);
+    expect(selected()).toEqual([102, 104]);
+  });
+  it('keeps excluded courses and their data without fetching their contents', async () => {
+    const { fetch, requests } = fixture();
+    const { ctx } = await connect(fetch);
+    await syncDatabase(db, ctx.client, info, {}, NOW);
+    db.prepare("INSERT INTO preferences VALUES('excluded_courses',?)").run(
+      JSON.stringify([course.id]),
+    );
+    db.exec("UPDATE courses SET fullname='Archived'");
+    requests.length = 0;
+    for (const modo of ['completa', 'parcial', 'auto'] as const) {
+      const result = await syncDatabase(db, ctx.client, info, { modo }, NOW);
+      expect(result.resultados.map((r) => r.source)).toEqual(['courses']);
+    }
+    expect(requests.every((r) => r.body.get('wsfunction') === 'core_enrol_get_users_courses')).toBe(
+      true,
+    );
+    expect(db.prepare('SELECT fullname, removed_at FROM courses').get()).toEqual({
+      fullname: 'Archived',
+      removed_at: null,
+    });
+    expect(db.prepare('SELECT * FROM grades').all()).toHaveLength(2);
+  });
+  it('does not re-create excluded courses after local deletion', async () => {
+    const { ctx } = await connect(fixture().fetch);
+    db.prepare("INSERT INTO preferences VALUES('excluded_courses',?)").run(
+      JSON.stringify([course.id]),
+    );
+    await syncDatabase(db, ctx.client, info, { modo: 'completa' }, NOW);
+    expect(db.prepare('SELECT id FROM courses').all()).toHaveLength(0);
   });
   it('retries missing sources without a second full pass', async () => {
     const failure = { exception: 'moodle_exception', errorcode: 'denied', message: 'unavailable' };

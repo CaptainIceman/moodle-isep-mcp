@@ -1,3 +1,4 @@
+import { courseFilter } from '../database/store.js';
 import { downloadDatabase, readDownloads, saveDownloads } from '../database/downloads.js';
 import { mkdir, lstat, readdir, rename, rmdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -137,6 +138,8 @@ async function syncLocked(client: MoodleClient, courses: CourseSummary[], opts: 
 
   const db = downloadDatabase(opts.databasePath, opts.dryRun);
   try {
+    courses = courses.filter(courseFilter(db, now()));
+    summary.cadeiras = courses.length;
     const manifest = db ? readDownloads(db, opts.root) : emptyManifest();
     const persist = (course: CourseSummary) => {
       if (!opts.dryRun && db) saveDownloads(db, opts.root, course, manifest, now().toISOString());
