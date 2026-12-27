@@ -1,10 +1,9 @@
-import { migrateV6 } from './triggers.js';
-import { mkdirSync, openSync, closeSync } from 'node:fs';
+import { openCipher } from './cipher.js';
 import { homedir } from 'node:os';
-import { join, dirname } from 'node:path';
-import type { DatabaseSync } from 'node:sqlite';
+import { join } from 'node:path';
+import type { DatabaseSync } from './cipher.js';
 import { redact } from '../util/redact.js';
-import { schema, migrateV1, migrateV2, migrateV3, migrateV4, migrateV5 } from './schema.js';
+import { schema } from './schema.js';
 
 export const sources = [
   'courses',
@@ -21,7 +20,6 @@ export function activityType(source: Source) {
 }
 export type Row = Record<string, string | number | null>;
 export type Status = 'success' | 'partial' | 'error';
-export const supported = () => !!process.getBuiltinModule?.('node:sqlite')?.DatabaseSync;
 export function accountPath(site: string, user: number, dir = process.env.MOODLE_SQLITE_DIR) {
   const base =
     process.env.LOCALAPPDATA || process.env.XDG_DATA_HOME || join(homedir(), '.local', 'share');
@@ -31,35 +29,14 @@ export function accountPath(site: string, user: number, dir = process.env.MOODLE
   );
 }
 export function openDatabase(path: string) {
-  const driver = process.getBuiltinModule?.('node:sqlite');
-  if (!driver) throw new Error('SQLite indisponível. Usa Node.js 22.13+ ou 24.');
-  if (path !== ':memory:') {
-    mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-    closeSync(openSync(path, 'a', 0o600));
-  }
-  const db = new driver.DatabaseSync(path);
+  const db = openCipher(path);
   try {
     db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=3000; BEGIN IMMEDIATE');
     const version = db.prepare('PRAGMA user_version').get()?.user_version;
     const app = db.prepare('PRAGMA application_id').get()?.application_id;
     if (version === 0 && app === 0 && !db.prepare('SELECT 1 FROM sqlite_schema LIMIT 1').get())
       db.exec(schema);
-    else if (
-      (version === 1 || version === 2 || version === 3 || version === 4 || version === 5) &&
-      app === 1296257106
-    ) {
-      if (db.prepare('PRAGMA foreign_key_check').get())
-        throw new Error('Invalid legacy references');
-      if (version === 1) db.exec(migrateV1);
-      if (version === 2) db.exec(migrateV2);
-      if (version < 4) db.exec(migrateV3);
-      if (version < 5) db.exec(migrateV4);
-      db.exec(migrateV5);
-      if (db.prepare('PRAGMA foreign_key_check').get())
-        throw new Error('Invalid migrated references');
-    } else if ((version !== 6 && version !== 7) || app !== 1296257106)
-      throw new Error('Base de dados incompatível.');
-    if (version !== 0 && version !== 7) db.exec(migrateV6);
+    else if (version !== 7 || app !== 1296257106) throw new Error('Base de dados incompatível.');
     db.exec('COMMIT');
     return db;
   } catch (error) {

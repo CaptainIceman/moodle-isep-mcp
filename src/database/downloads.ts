@@ -1,38 +1,30 @@
+import { openCipher } from './cipher.js';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import type { DatabaseSync } from 'node:sqlite';
+import type { DatabaseSync } from './cipher.js';
 import type { CourseSummary } from '../moodle/courses.js';
-import {
-  loadManifest,
-  emptyManifest,
-  DownloadEntry,
-  type DownloadState,
-} from '../sync/manifest.js';
+import { emptyManifest, DownloadEntry, type DownloadState } from '../sync/manifest.js';
 import { openDatabase } from './store.js';
 
 export function downloadDatabase(path: string, dryRun: boolean) {
   if (!dryRun) return openDatabase(path);
   if (!existsSync(path)) return;
-  const driver = process.getBuiltinModule('node:sqlite');
-  if (!driver) throw new Error('SQLite indisponível.');
-  const db = new driver.DatabaseSync(path, { readOnly: true });
+  const db = openCipher(path, true);
   try {
     if (db.prepare('PRAGMA application_id').get()?.application_id !== 1296257106)
       throw new Error('Base de dados incompatível.');
     const version = Number(db.prepare('PRAGMA user_version').get()?.user_version);
-    if (version === 6 || version === 7) return db;
-    if (version < 1 || version > 7) throw new Error('Base de dados incompatível.');
+    if (version !== 7) throw new Error('Base de dados incompatível.');
+    return db;
   } catch (e) {
     db.close();
     throw e;
   }
-  db.close();
 }
 
-// Legacy entries are imported per course. Never trust a stale backup over SQLite.
-export async function readDownloads(db: DatabaseSync, root: string, courses: CourseSummary[]) {
+export function readDownloads(db: DatabaseSync, root: string) {
   const manifest: DownloadState = emptyManifest();
-  const imported = new Set<number>();
+
   for (const row of db
     .prepare(
       `SELECT file_key, course_id AS courseid,name AS filename,
@@ -46,13 +38,6 @@ export async function readDownloads(db: DatabaseSync, root: string, courses: Cou
       status: row.removed_at === null ? undefined : 'removido_no_moodle',
     });
     manifest.files[String(row.file_key)] = entry;
-    imported.add(entry.courseid);
-  }
-  const missing = new Set(courses.filter((c) => !imported.has(c.id)).map((c) => c.id));
-  if (missing.size) {
-    const legacy = await loadManifest(root);
-    for (const [key, entry] of Object.entries(legacy.files))
-      if (missing.has(entry.courseid)) manifest.files[key] = entry;
   }
   return manifest;
 }

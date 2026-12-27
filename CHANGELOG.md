@@ -6,10 +6,12 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
-- SQLite v7 triggers for local updates and two MCP tools, `consultar_novidades` and `resumo_academico`, with per-course filters and sync coverage warnings.
+- SQLCipher encryption for local academic databases with per-database keys in the operating system credential store.
+
+- SQLite triggers for local updates and two MCP tools, `consultar_novidades` and `resumo_academico`, with per-course filters and sync coverage warnings.
 
 - Separate [SQLite views diagram](docs/vistas.svg), pending activities, upcoming deadlines, course grades and unread notifications.
-- SQLite v6 imports legacy file manifests, tracks sync duration and changes, validates activities, deduplicates notification keys and preserves distinct grade labels.
+- SQLite tracks sync duration and changes, validates activities, deduplicates notification keys and preserves distinct grade labels.
 - SQLite view `removed_items` and MCP tool `listar_removidos` for current removals across six sources.
 
 - Per-account relational SQLite storage with selective and weekly reconciliation via `sincronizar_dados`, per-course sync status and a [generated schema diagram](docs/modelo-relacional.svg).
@@ -36,7 +38,7 @@ First version: a local, read-only MCP server for ISEP's Moodle.
 - `prazos`: upcoming assignment due dates, cut-off dates and calendar action events, deduplicated, sorted and shown in `Europe/Lisbon` with a plain-language countdown.
 - `listar_materiais`: a course's sections, modules and files (name, size, date); external links are listed.
 - `ficheiros_recentes`: files added or changed in the last N days across all courses, grouped by course, reusing the materials cache.
-- `sincronizar_ficheiros`: incremental, manifest-driven download of `resource` and `folder` files to a local folder, with `dry_run`, atomic writes, size limit, removed-file marking and progress notifications.
+- `sincronizar_ficheiros`: incremental, database-backed download of `resource` and `folder` files to a local folder, with `dry_run`, atomic writes, size limit, removed-file marking and progress notifications.
 - Course matching by id, short name (with or without the code) or part of the name, ignoring case and accents; ambiguous and unknown names list candidates.
 - `MoodleClient` with a five-function allowlist, token in the POST body, typed errors for Moodle's HTTP 200 error payloads, retries with exponential backoff on network errors and 5xx only, zod response validation, a shared token-bucket rate limiter and a TTL cache.
 - Token redaction applied to logs, errors and tool output; logging to stderr only.

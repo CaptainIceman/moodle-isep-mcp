@@ -2,7 +2,7 @@ import { registerSummary } from './summary.js';
 import { existsSync } from 'node:fs';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { accountPath, openDatabase, sources, supported } from '../database/store.js';
+import { accountPath, openDatabase, sources } from '../database/store.js';
 import { syncDatabase } from '../database/sync.js';
 import { MoodleError } from '../moodle/errors.js';
 import { type ToolContext, ok, safely, UNTRUSTED_NOTE } from './common.js';
@@ -13,7 +13,7 @@ const input = {
   categorias: z.array(z.enum(sources)).min(1).optional(),
 };
 export function registerDatabase(server: McpServer, ctx: ToolContext) {
-  if (process.env.MOODLE_SQLITE_PATH === 'off' || !supported()) return;
+  if (process.env.MOODLE_SQLITE_PATH === 'off') return;
   registerSummary(server, ctx);
   const source = z.enum(['courses', 'activities', 'grades', 'materials', 'forums', 'discussions']);
   const filters = {

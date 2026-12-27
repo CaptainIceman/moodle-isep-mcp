@@ -1,49 +1,26 @@
-import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { z } from 'zod';
-import { writeFileAtomic } from '../util/atomicWrite.js';
-
-export const MANIFEST_FILE = '.moodle-sync.json';
-
 /*
  * Local sync state. Keyed by courseid:contextid:filepath:filename, never by the
  * file URL (which would carry the token once a download is made).
  */
 
-const Entry = z.object({
+export const DownloadEntry = z.object({
   courseid: z.number().int(),
-  contextid: z.union([z.number().int(), z.string()]),
-  filepath: z.string(),
   filename: z.string(),
   timemodified: z.number().int(),
   sha256: z
     .string()
     .regex(/^[a-f0-9]{64}$/)
     .optional(),
-  filesize: z.number().int(),
+  filesize: z.number().int().nullable(),
   /** Relative to the sync root, with "/" separators. */
   localPath: z.string(),
   syncedAt: z.string(),
   status: z.literal('removido_no_moodle').optional(),
 });
-export const DownloadEntry = Entry.omit({ contextid: true, filepath: true }).extend({
-  filesize: z.number().int().nullable(),
-});
-export type DownloadState = { version: 1; files: Record<string, z.infer<typeof DownloadEntry>> };
-export type ManifestEntry = z.infer<typeof Entry>;
-
-const ManifestSchema = z.object({
-  version: z.literal(1),
-  files: z.record(z.string(), Entry),
-});
-export type Manifest = z.infer<typeof ManifestSchema>;
-
-export class ManifestError extends Error {
-  override name = 'ManifestError';
-}
-
-export const emptyManifest = (): Manifest => ({ version: 1, files: {} });
-
+export type ManifestEntry = z.infer<typeof DownloadEntry>;
+export type DownloadState = { files: Record<string, ManifestEntry> };
+export const emptyManifest = (): DownloadState => ({ files: {} });
 export function manifestKey(
   courseid: number,
   contextid: number | string,
@@ -51,35 +28,6 @@ export function manifestKey(
   filename: string,
 ): string {
   return `${courseid}:${contextid}:${filepath}:${filename}`;
-}
-
-/** Loads the manifest; a missing file is an empty manifest. A corrupt one is an error (never silently reset). */
-export async function loadManifest(root: string): Promise<Manifest> {
-  const path = join(root, MANIFEST_FILE);
-  let raw: string;
-  try {
-    raw = await readFile(path, 'utf8');
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return emptyManifest();
-    throw e;
-  }
-  let json: unknown;
-  try {
-    json = JSON.parse(raw);
-  } catch {
-    throw new ManifestError(
-      `${MANIFEST_FILE} está corrompido (JSON inválido). Remove-o para recomeçar.`,
-    );
-  }
-  const parsed = ManifestSchema.safeParse(json);
-  if (!parsed.success) {
-    throw new ManifestError(`${MANIFEST_FILE} tem um formato inesperado. Remove-o para recomeçar.`);
-  }
-  return parsed.data;
-}
-
-export async function saveManifest(root: string, manifest: Manifest): Promise<void> {
-  await writeFileAtomic(join(root, MANIFEST_FILE), JSON.stringify(manifest, null, 2) + '\n');
 }
 
 export type SyncAction = 'novo' | 'atualizado' | null;

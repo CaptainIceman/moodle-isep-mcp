@@ -1,64 +1,19 @@
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
-  MANIFEST_FILE,
-  ManifestError,
   type ManifestEntry,
   decide,
   emptyManifest,
-  loadManifest,
   manifestKey,
   markRemoved,
-  saveManifest,
 } from '../../src/sync/manifest.js';
-
 const entry = (over: Partial<ManifestEntry> = {}): ManifestEntry => ({
   courseid: 101,
-  contextid: 500,
-  filepath: '/',
   filename: 'a.pdf',
   timemodified: 1000,
   filesize: 10,
   localPath: 'ARQCP/01 - X/a.pdf',
   syncedAt: '2026-11-17T10:00:00.000Z',
   ...over,
-});
-
-describe('manifest persistence', () => {
-  let root: string;
-  beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), 'moodle-manifest-'));
-  });
-  afterEach(() => rm(root, { recursive: true, force: true }));
-
-  it('starts empty when there is no manifest', async () => {
-    expect(await loadManifest(root)).toEqual(emptyManifest());
-  });
-
-  it('round-trips and leaves no temp files behind', async () => {
-    const m = emptyManifest();
-    m.files[manifestKey(101, 500, '/', 'a.pdf')] = entry();
-    await saveManifest(root, m);
-    expect(await loadManifest(root)).toEqual(m);
-    expect(await readdir(root)).toEqual([MANIFEST_FILE]);
-  });
-
-  it('refuses a corrupt manifest instead of silently resetting it', async () => {
-    await writeFile(join(root, MANIFEST_FILE), '{ not json');
-    await expect(loadManifest(root)).rejects.toBeInstanceOf(ManifestError);
-    await writeFile(join(root, MANIFEST_FILE), JSON.stringify({ version: 2, files: {} }));
-    await expect(loadManifest(root)).rejects.toThrow(/formato inesperado/);
-  });
-
-  it('never stores URLs or tokens', async () => {
-    const m = emptyManifest();
-    m.files[manifestKey(101, 500, '/', 'a.pdf')] = entry();
-    await saveManifest(root, m);
-    const raw = await readFile(join(root, MANIFEST_FILE), 'utf8');
-    expect(raw).not.toMatch(/https?:|token/i);
-  });
 });
 
 describe('manifestKey', () => {

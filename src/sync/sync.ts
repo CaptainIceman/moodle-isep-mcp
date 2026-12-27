@@ -20,10 +20,9 @@ import {
   type DownloadState,
   type ManifestEntry,
   decide,
-  loadManifest,
+  emptyManifest,
   manifestKey,
   markRemoved,
-  saveManifest,
 } from './manifest.js';
 import {
   courseFolderName,
@@ -37,7 +36,7 @@ import {
 export const MAX_CONCURRENT_DOWNLOADS = 2;
 
 export interface SyncOptions {
-  databasePath?: string;
+  databasePath: string;
   root: string;
   maxFileBytes: number;
   dryRun: boolean;
@@ -136,18 +135,12 @@ async function syncLocked(client: MoodleClient, courses: CourseSummary[], opts: 
   };
   const folders = assignCourseFolders(opts.allCourses.length ? opts.allCourses : courses);
 
-  const db = opts.databasePath ? downloadDatabase(opts.databasePath, opts.dryRun) : undefined;
+  const db = downloadDatabase(opts.databasePath, opts.dryRun);
   try {
-    const state = db
-      ? { db, manifest: await readDownloads(db, opts.root, courses) }
-      : { db: undefined, manifest: await loadManifest(opts.root) };
-    const manifest = state.manifest;
-    const persist = async (course: CourseSummary) => {
-      if (opts.dryRun) return;
-      if (!state.db) await saveManifest(opts.root, state.manifest);
-      else saveDownloads(state.db, opts.root, course, manifest, now().toISOString());
+    const manifest = db ? readDownloads(db, opts.root) : emptyManifest();
+    const persist = (course: CourseSummary) => {
+      if (!opts.dryRun && db) saveDownloads(db, opts.root, course, manifest, now().toISOString());
     };
-
     for (const [index, course] of courses.entries()) {
       await opts.onProgress?.(index, courses.length, `A sincronizar ${course.shortname}`);
       const courseDir = folders.get(course.id) ?? courseFolderName(course.shortname);
@@ -155,14 +148,14 @@ async function syncLocked(client: MoodleClient, courses: CourseSummary[], opts: 
         await syncOne(client, course, courseDir, manifest, summary, opts, now);
       } catch (e) {
         if (e instanceof TokenInvalidError) {
-          await persist(course);
+          persist(course);
           throw e;
         }
         summary.erros.push({ item: course.shortname, erro: redactError(e) });
         logger.warn('sync failed for course', { course: course.id, error: redactError(e) });
         continue;
       }
-      await persist(course);
+      persist(course);
     }
     await opts.onProgress?.(courses.length, courses.length, 'Concluído');
     return summary;
@@ -350,8 +343,7 @@ async function syncOne(
       });
       const entry: ManifestEntry = {
         courseid: course.id,
-        contextid: p.contextid,
-        filepath: p.file.caminho,
+
         filename: p.file.nome,
         timemodified: p.file.timemodified,
         sha256,

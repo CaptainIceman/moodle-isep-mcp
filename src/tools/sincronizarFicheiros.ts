@@ -1,4 +1,4 @@
-import { accountPath, supported } from '../database/store.js';
+import { accountPath } from '../database/store.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { RequestHandlerExtra } from '@modelcontextprotocol/sdk/shared/protocol.js';
 import type { ServerNotification, ServerRequest } from '@modelcontextprotocol/sdk/types.js';
@@ -122,6 +122,8 @@ export async function sincronizarFicheiros(
   args: { cadeira?: string; dry_run: boolean },
   extra?: Extra,
 ) {
+  if (process.env.MOODLE_SQLITE_PATH === 'off')
+    throw new Error('A sincronização de ficheiros requer SQLCipher.');
   if (running) throw new SyncBusyError();
   running = true;
   try {
@@ -130,10 +132,7 @@ export async function sincronizarFicheiros(
     const progressToken = extra?._meta?.progressToken;
 
     const summary = await syncCourses(ctx.client, courses, {
-      databasePath:
-        supported() && process.env.MOODLE_SQLITE_PATH !== 'off'
-          ? accountPath(ctx.config.moodleUrl, (await ctx.courses.siteInfo()).userid)
-          : undefined,
+      databasePath: accountPath(ctx.config.moodleUrl, (await ctx.courses.siteInfo()).userid),
       root: ctx.config.downloadDir,
       maxFileBytes: ctx.config.maxFileBytes,
       dryRun: args.dry_run,

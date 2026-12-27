@@ -21,3 +21,4 @@ MoodleISEP/
 # Local academic data and SQLite journals
 *.sqlite
 *.sqlite-*
+*.sqlite.init.lock

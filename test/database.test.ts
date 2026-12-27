@@ -1,15 +1,10 @@
-import { schemaV5, schemaV6 } from '../src/database/schema.js';
-function legacyDatabase(path: string) {
-  const db = new (process.getBuiltinModule('node:sqlite')!.DatabaseSync)(path);
-  db.exec(schemaV5);
-  return db;
-}
+vi.mock('../src/database/keyring.js', () => ({ databaseKey: () => 'a'.repeat(64) }));
 import { beforeEach, afterEach, describe, it, expect, vi } from 'vitest';
-import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { DatabaseSync } from 'node:sqlite';
-import { accountPath, mark, openDatabase, reconcile, supported } from '../src/database/store.js';
+import type { DatabaseSync } from '../src/database/cipher.js';
+import { accountPath, mark, openDatabase, reconcile } from '../src/database/store.js';
 import { syncDatabase, plan } from '../src/database/sync.js';
 import { connect, textOf } from './helpers/mcp.js';
 import { mockFetch, json } from './helpers/mockFetch.js';
@@ -69,7 +64,7 @@ function fixture(overrides: Record<string, unknown> = {}) {
   return mockFetch([], (r) => json(data[r.body.get('wsfunction') ?? '']));
 }
 
-describe.skipIf(!supported())('relational database', () => {
+describe('relational database', () => {
   let db: DatabaseSync, dir: string;
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'moodle-rel-'));
@@ -78,36 +73,6 @@ describe.skipIf(!supported())('relational database', () => {
   afterEach(() => {
     db.close();
     rmSync(dir, { recursive: true, force: true });
-  });
-  it('migrates v5 read flags and grade labels without losing components', () => {
-    const path = join(dir, 'v5.sqlite');
-    const prior = legacyDatabase(path);
-    prior.exec(`INSERT INTO courses(id,fullname,shortname) VALUES(1,'Course','C');
- INSERT INTO activities(id,course_id,type,name) VALUES(1,1,'test','Test');
- INSERT INTO grades(activity_id,name) VALUES(1,'Test'),(1,'Oral');
- INSERT INTO notifications(type,title,message,created_at,is_read) VALUES('t','A','a','2020',1),('t','B','b','2020',0);`);
-    prior.close();
-    const migrated = openDatabase(path);
-    try {
-      expect(migrated.prepare('SELECT name FROM grades ORDER BY id').all()).toEqual([
-        { name: null },
-        { name: 'Oral' },
-      ]);
-      expect(migrated.prepare('SELECT name FROM course_grades ORDER BY id').all()).toEqual([
-        { name: 'Test' },
-        { name: 'Oral' },
-      ]);
-      expect(migrated.prepare('SELECT title FROM unread_notifications').all()).toEqual([
-        { title: 'B' },
-      ]);
-      expect(() =>
-        migrated.exec(
-          "INSERT INTO notifications(event_key,type,title,message,created_at) VALUES('legacy:1','t','D','d','2021')",
-        ),
-      ).toThrow();
-    } finally {
-      migrated.close();
-    }
   });
   it('filters active deadlines, honours extensions and enforces activity rules', () => {
     db.exec(`INSERT INTO courses(id,fullname,shortname) VALUES(1,'Course','C');
@@ -166,50 +131,6 @@ describe.skipIf(!supported())('relational database', () => {
     );
     expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
   });
-  it('migrates overlapping Moodle IDs without mixing grades or removal scopes', () => {
-    const path = join(dir, 'legacy.sqlite');
-    const driver = process.getBuiltinModule('node:sqlite')!;
-    const legacy = new driver.DatabaseSync(path);
-    try {
-      legacy.exec(readFileSync(join(import.meta.dirname, 'fixtures/schema-v1.sql'), 'utf8'));
-      legacy.exec(`
-INSERT INTO courses(id,fullname,shortname) VALUES(1,'Course','C');
-INSERT INTO assignments(id,course_id,name,submission_status) VALUES(7,1,'Report','entregue');
-INSERT INTO quizzes(id,course_id,name,attempts_count,closes_at) VALUES(7,1,'Quiz',2,'2026-12-01');
-INSERT INTO grades(id,course_id,assignment_id,quiz_id,name,grade) VALUES
-(1,1,7,NULL,'Report',15),(2,1,NULL,7,'Quiz',16),(3,1,NULL,NULL,'Exam',14);
-`);
-    } finally {
-      legacy.close();
-    }
-    const migrated = openDatabase(path);
-    try {
-      expect(migrated.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
-      expect(
-        migrated
-          .prepare(
-            'SELECT g.grade,a.type,a.moodle_id FROM grades g LEFT JOIN activities a ON a.id=g.activity_id ORDER BY g.id',
-          )
-          .all(),
-      ).toEqual([
-        { grade: 15, type: 'assignment', moodle_id: 7 },
-        { grade: 16, type: 'quiz', moodle_id: 7 },
-        { grade: 14, type: 'manual', moodle_id: 3 },
-      ]);
-      expect(reconcile(migrated, 'assignments', 1, [], 'removed')).toBe(1);
-      expect(
-        migrated.prepare('SELECT * FROM activities WHERE removed_at IS NULL').get(),
-      ).toMatchObject({ type: 'quiz', attempts_count: 2, due_date: '2026-12-01' });
-      reconcile(migrated, 'assignments', 1, [{ moodle_id: 7, name: 'Updated' }], 'later');
-      expect(
-        migrated
-          .prepare('SELECT a.* FROM grades g JOIN activities a ON g.activity_id=a.id WHERE g.id=1')
-          .get(),
-      ).toMatchObject({ name: 'Updated', status: 'entregue', removed_at: null });
-    } finally {
-      migrated.close();
-    }
-  });
   it('scopes grade removals via activities and restores manual items without duplicates', () => {
     db.exec("INSERT INTO courses(id,fullname,shortname) VALUES(1,'A','a'),(2,'B','b')");
     expect(
@@ -235,71 +156,6 @@ INSERT INTO grades(id,course_id,assignment_id,quiz_id,name,grade) VALUES
     expect(active()).toEqual([{ course_id: 1 }, { course_id: 2 }]);
     expect(db.prepare('SELECT * FROM activities').all()).toHaveLength(2);
   });
-  it('migrates v2 grade links and standalone marks on reopening', () => {
-    const path = join(dir, 'v2.sqlite');
-    const prior = legacyDatabase(path);
-    try {
-      prior.exec(`
- DROP VIEW removed_items;
- DROP TABLE grades;
- CREATE TABLE grades(id INTEGER PRIMARY KEY,course_id INTEGER,activity_id INTEGER,name TEXT,grade REAL,max_grade REAL,weight REAL,graded_at TEXT,removed_at TEXT, FOREIGN KEY(activity_id) REFERENCES activities(id));
- CREATE INDEX grades_course ON grades(course_id,activity_id);
- INSERT INTO courses(id,fullname,shortname) VALUES(1,'Course','C');
- INSERT INTO activities(id,course_id,moodle_id,type,name) VALUES(12,1,7,'quiz','Exam');
- INSERT INTO grades(id,course_id,activity_id,name,grade) VALUES(3,1,12,'Exam',14),(7,1,NULL,'AC',16);
- ALTER TABLE courses ADD COLUMN is_favorite INTEGER NOT NULL DEFAULT 0;
- ALTER TABLE courses ADD COLUMN is_ignored INTEGER NOT NULL DEFAULT 0;
- PRAGMA user_version=2;
- `);
-    } finally {
-      prior.close();
-    }
-    const next = openDatabase(path);
-    try {
-      expect(
-        next
-          .prepare(
-            'SELECT g.grade,a.type,a.moodle_id FROM grades g JOIN activities a ON a.id=g.activity_id ORDER BY g.id',
-          )
-          .all(),
-      ).toEqual([
-        { grade: 14, type: 'quiz', moodle_id: 7 },
-        { grade: 16, type: 'manual', moodle_id: 7 },
-      ]);
-      expect(next.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
-    } finally {
-      next.close();
-    }
-  });
-  it('drops both legacy course flags without losing course data', () => {
-    const path = join(dir, 'v3.sqlite');
-    const prior = legacyDatabase(path);
-    try {
-      prior.exec(`
- DROP VIEW removed_items;
- ALTER TABLE courses ADD COLUMN is_favorite INTEGER NOT NULL DEFAULT 0;
- ALTER TABLE courses ADD COLUMN is_ignored INTEGER NOT NULL DEFAULT 0;
- INSERT INTO courses(id,fullname,shortname,semester,is_favorite,is_ignored) VALUES(1,'Course','C',2,1,1);
- PRAGMA user_version=3;
- `);
-    } finally {
-      prior.close();
-    }
-    const next = openDatabase(path);
-    try {
-      expect(next.prepare('SELECT * FROM courses').get()).toEqual({
-        id: 1,
-        fullname: 'Course',
-        shortname: 'C',
-        academic_year: null,
-        semester: 2,
-        removed_at: null,
-      });
-      expect(next.prepare('PRAGMA user_version').get()?.user_version).toBe(7);
-    } finally {
-      next.close();
-    }
-  });
   it('unifies six sources with overlapping IDs and reflects restorations', () => {
     db.exec(`
       INSERT INTO courses(id,fullname,shortname,removed_at) VALUES(7,'Course','C','a'),(8,'Active','A',NULL);
@@ -315,26 +171,6 @@ INSERT INTO grades(id,course_id,assignment_id,quiz_id,name,grade) VALUES
     reconcile(db, 'courses', null, [{ id: 7, fullname: 'Course', shortname: 'C' }], 'now', true);
     expect(db.prepare('SELECT * FROM removed_items').all()).toHaveLength(5);
     expect(() => db.exec('DELETE FROM removed_items')).toThrow();
-  });
-  it('adds the view to v4 files without losing existing removals', () => {
-    const path = join(dir, 'v4.sqlite');
-    const old = legacyDatabase(path);
-    try {
-      old.exec(
-        "DROP VIEW removed_items; PRAGMA user_version=4; INSERT INTO courses(id,fullname,shortname,removed_at) VALUES(1,'Course','C','saved')",
-      );
-    } finally {
-      old.close();
-    }
-    const next = openDatabase(path);
-    try {
-      expect(next.prepare('SELECT * FROM removed_items').get()).toMatchObject({
-        source: 'courses',
-        removed_at: 'saved',
-      });
-    } finally {
-      next.close();
-    }
   });
   it('keeps global and local status unique and preserves last_success', () => {
     db.exec("INSERT INTO courses(id,fullname,shortname) VALUES(1,'A','a')");
@@ -481,33 +317,6 @@ INSERT INTO grades(id,course_id,assignment_id,quiz_id,name,grade) VALUES
       db.prepare("SELECT status AS submission_status FROM activities WHERE type='assignment'").get()
         ?.submission_status,
     ).toBe('entregue');
-  });
-  it('upgrades v6 in place, preserving read flags and the nine tables and five views', () => {
-    const path = join(dir, 'v6.sqlite');
-    const prior = new (process.getBuiltinModule('node:sqlite')!.DatabaseSync)(path);
-    prior.exec(schemaV6);
-    prior.exec(
-      "INSERT INTO notifications(event_key,type,title,message,created_at,read_at) VALUES('moodle:1','moodle_notification','Notice','N','2026','read')",
-    );
-    prior.close();
-    const file = openDatabase(path);
-    try {
-      expect(file.prepare('PRAGMA user_version').get()?.user_version).toBe(7);
-      expect(file.prepare('SELECT read_at FROM notifications').all()).toEqual([
-        { read_at: 'read' },
-      ]);
-      expect(file.prepare("SELECT name FROM sqlite_schema WHERE type='view'").all()).toHaveLength(
-        5,
-      );
-      expect(file.prepare("SELECT name FROM sqlite_schema WHERE type='table'").all()).toHaveLength(
-        9,
-      );
-      expect(
-        file.prepare("SELECT name FROM sqlite_schema WHERE type='trigger'").all(),
-      ).toHaveLength(10);
-    } finally {
-      file.close();
-    }
   });
   it('starts per course and source, records real transitions once, and rolls back failed refreshes', () => {
     const date = NOW.toISOString();

@@ -28,19 +28,19 @@ Dates are shown in `Europe/Lisbon`, with plain-language countdowns ("amanhã às
 
 ### Local academic database
 
-Use Node.js 22.13+ or 24 for the optional `sincronizar_dados` tool. The existing tools keep working without SQLite. [Explore the nine tables and their relationships](docs/modelo-relacional.svg). [Explore the five SQL views](docs/vistas.svg).
+File sync and local academic tools require SQLCipher and an available system keyring. [Explore the nine tables and their relationships](docs/modelo-relacional.svg). [Explore the five SQL views](docs/vistas.svg).
 
 - `{}` requests an automatic pass. The first call and the first call at least seven days after the previous full pass cover all categories. Intermediate calls refresh assignments, grades, forums and discussions, plus missing or incomplete categories.
 - `{"cadeira":"ESINF","categorias":["assignments","quizzes"]}` refreshes these activities and their grades once. `forums` includes discussions. Every run refreshes the course list. Explicitly selecting `courses` also initializes the data of newly discovered courses.
 - `{"modo":"completa"}` forces every category. Use `{"modo":"parcial"}` to skip the weekly check. No background scheduler runs. An external agent can call the tool daily.
 
-The first sync creates a separate file per Moodle host and account in `%LOCALAPPDATA%/moodle-isep-mcp/databases` or `$XDG_DATA_HOME/moodle-isep-mcp/databases` (default base on Unix is `~/.local/share`). Use `MOODLE_SQLITE_DIR` for another directory or `MOODLE_SQLITE_PATH=off` to disable the tool. These local files are **not encrypted** and can include grades and forum text. Keep them private. The old prototype history file is left untouched. Existing query tools still consult Moodle.
+The first sync creates a separate file per Moodle host and account in `%LOCALAPPDATA%/moodle-isep-mcp/databases` or `$XDG_DATA_HOME/moodle-isep-mcp/databases` (default base on Unix is `~/.local/share`). Use `MOODLE_SQLITE_DIR` for another directory or `MOODLE_SQLITE_PATH=off` to disable database tools and file sync. Existing query tools still consult Moodle.
 
-Existing v1–v6 databases migrate transactionally on the next sync. The migration drops the unused course flags for favorites and ignored courses. Assignments and quizzes share `activities` but remain separate sync sources. Each grade references an activity through `activity_id`. Grade items without an associated assignment or quiz get a `manual` activity. A Moodle course total is not assumed to be an official final grade.
+SQLCipher encrypts the database with a random 256-bit key stored in Windows Credential Manager, macOS Keychain or Linux Secret Service. Keep the system keyring available and the database at the same path. **Losing the key makes the stored data inaccessible.** The app stops if it cannot retrieve the key for an encrypted file. Downloaded files and the Moodle token remain outside this protection.
 
-The v6 schema stores a grade label only when it differs from its activity. The `course_grades` view resolves the label. The other views cover pending activities, upcoming deadlines (including extensions), unread notifications and removed items. Existing read notifications use migration time for `read_at` because older versions recorded only a flag.
+The SQLite views cover grades by course, pending activities, upcoming deadlines (including extensions), unread notifications and removed items.
 
-With SQLite enabled, `sincronizar_ficheiros` imports the existing `.moodle-sync.json` per course on the first real file sync and leaves the original in place. The database tracks one local copy per material. Keep a stable download directory. Catalog refreshes preserve the downloaded version and hash. Without SQLite, file sync still uses JSON. Dry runs do not create or migrate a database.
+`sincronizar_ficheiros` stores download paths, versions and hashes only in the encrypted database. Keep a stable download directory.
 
 Use `listar_removidos` after syncing to query the SQLite view `removed_items`. For example, `{"categorias":["materials","courses","grades","forums"]}` filters by source. You can also specify `cadeira_id` and pass `proximo_inicio` as `inicio` for the next page. Restored items disappear from the view. The timestamp reflects detection, which can also result from a change in visibility.
 
@@ -77,7 +77,7 @@ flowchart LR
     subgraph S["moodle-isep-mcp (local process)"]
         T["Tools<br/>listar_cadeiras · prazos · listar_materiais<br/>ficheiros_recentes · sincronizar_ficheiros<br/>listar_foruns · discussoes_recentes · ler_discussao<br/>estado_entregas · notas · tentativas_questionarios"]
         T --> SV["CourseService · MaterialsService · ForumService<br/>(TTL cache)"]
-        T --> SY["Sync engine<br/>manifest · safe paths · atomic writes"]
+        T --> SY["Sync engine<br/>SQLCipher · safe paths · atomic writes"]
         SV --> MC
         SY --> MC
         MC["MoodleClient<br/>function allowlist · token bucket<br/>retries · zod validation · redaction"]
@@ -97,7 +97,7 @@ src/
 ├── config.ts           # env validation with zod
 ├── tools/              # one MCP tool per file
 ├── moodle/             # client, schemas, errors, rate limiter, cache, services
-├── sync/               # path sanitisation, manifest, downloader, sync engine
+├── sync/               # path sanitisation, download tracking, downloader, sync engine
 └── util/               # redaction, stderr logger, Lisbon dates, atomic writes
 scripts/get-token.ts    # interactive token helper
 test/                   # unit + MCP integration tests (fictional fixtures only)
@@ -173,9 +173,9 @@ Add to `~/Library/Application Support/Claude/claude_desktop_config.json` (macOS)
 - **Moodle errors arrive as HTTP 200.** Every response is checked for `{exception, errorcode, message}` and mapped to typed errors (`invalidtoken` → `TokenInvalidError`). Retries happen only on network errors and 5xx, never on Moodle errors.
 - **zod at the boundaries.** Tool inputs and Moodle responses are validated; unknown fields are ignored, missing required fields fail loudly.
 - **Token bucket shared by API calls and downloads** (2 req/s by default), plus a 5-minute cache for site info, course list and materials. The sync never uses the cache, so it always sees fresh data.
-- **Incremental, manifest-driven sync.** Keyed by `courseid:contextid:filepath:filename` (never by URL). A file is downloaded only if it is new, its `timemodified` changed, or the local copy disappeared. Files removed on Moodle are marked, never deleted.
+- **Incremental, SQLCipher-backed sync.** Keyed by `courseid:contextid:filepath:filename`. A file is downloaded only if it is new, its `timemodified` changed, or the local copy disappeared. Files removed on Moodle are marked, never deleted.
 - **Atomic writes.** New downloads use exclusive hard links from a temporary file in the same folder. Updates recheck the SHA-256 digest before renaming. Edited files and older copies without a digest stay in place. Both paths appear in `conflitos`, including during dry runs. Writers share a per-folder lock. After a crash, check that no sync is running before removing an abandoned empty `.moodle-sync.lock` directory.
-- **Stable local paths.** Name collisions (including case-only collisions on macOS/Windows) get a deterministic `(m<moduleId>)` suffix, and existing paths are reused from the manifest, so files do not move between runs.
+- **Stable local paths.** Name collisions (including case-only collisions on macOS/Windows) get a deterministic `(m<moduleId>)` suffix, and existing paths are reused from SQLite, so files do not move between runs.
 - **Plain-language dates computed on the Lisbon calendar**, so "amanhã" is correct across the DST change.
 
 ## Security
@@ -187,7 +187,7 @@ The server acts with the student's identity, so security is a functional require
 - **stdout is sacred.** With stdio, stdout is the MCP channel; all logging goes to stderr, and ESLint forbids `console.log`.
 - **Untrusted names.** Course, section and file names are sanitised (`..`, separators, control characters, characters invalid on macOS/Windows, reserved Windows names, length limits) and every final path is checked to stay inside `MOODLE_DOWNLOAD_DIR`.
 - **Moodle content is data, not instructions.** Tool descriptions tell the model that titles and forum posts come from third parties (teachers and other students). Forum HTML is converted to plain text (no scripts, links or images survive) and long posts are truncated; download and attachment URLs are never returned to the model.
-- **Repository hygiene.** `.env`, the sync folder and the manifest are git-ignored; CI runs [gitleaks](https://github.com/gitleaks/gitleaks) over the full history. Test fixtures are entirely fictional.
+- **Repository hygiene.** `.env`, the sync folder and local databases are git-ignored; CI runs [gitleaks](https://github.com/gitleaks/gitleaks) over the full history. Test fixtures are entirely fictional.
 
 ## Testing
 

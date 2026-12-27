@@ -35,7 +35,7 @@ const before = 'coalesce(OLD.extension_date,OLD.due_date)';
 const after = 'coalesce(NEW.extension_date,NEW.due_date)';
 const grade = "'Nota publicada · '||NEW.grade||coalesce(' / '||NEW.max_grade,'')";
 
-export const migrateV6 = [
+export const notificationTriggers = [
   trigger('activities', 'INSERT', 'activity_added', active, "'Nova atividade'"),
   trigger(
     'activities',
@@ -90,6 +90,4 @@ export const migrateV6 = [
     active,
     "'Novo aviso · '||substr(coalesce(NEW.content,''),1,160)",
   ),
-  'CREATE INDEX notifications_unread ON notifications(id) WHERE read_at IS NULL;',
-  'PRAGMA user_version=7;',
 ].join('\n');

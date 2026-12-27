@@ -1,10 +1,21 @@
 import { access, mkdir, writeFile, mkdtemp, readFile, readdir, rm, unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MoodleClient } from '../../src/moodle/client.js';
 import { TokenInvalidError } from '../../src/moodle/errors.js';
-import { MANIFEST_FILE, loadManifest } from '../../src/sync/manifest.js';
+import { openDatabase } from '../../src/database/store.js';
+import { readDownloads } from '../../src/database/downloads.js';
+vi.mock('../../src/database/keyring.js', () => ({ databaseKey: () => 'b'.repeat(64) }));
+const databasePath = (root: string) => join(root, '..', 'test.sqlite');
+function loadManifest(root: string) {
+  const db = openDatabase(databasePath(root));
+  try {
+    return readDownloads(db, root);
+  } finally {
+    db.close();
+  }
+}
 import { assignCourseFolders, syncCourses } from '../../src/sync/sync.js';
 import { BASE, FakeMoodle, type FakeSection } from '../helpers/fakeMoodle.js';
 
@@ -62,6 +73,7 @@ describe('syncCourses', () => {
   const run = (over: Partial<Parameters<typeof syncCourses>[2]> = {}, courses = [ARQCP]) =>
     syncCourses(client, courses, {
       root,
+      databasePath: databasePath(root),
       maxFileBytes: 1000,
       dryRun: false,
       allCourses: ALL,
@@ -91,20 +103,25 @@ describe('syncCourses', () => {
     const result = await run();
     expect(await readFile(join(root, path), 'utf8')).toBe('edited');
     expect(result.conflitos[0]?.original).toBe(path);
-    expect((await loadManifest(root)).files['101:500:/:fuc.pdf']?.sha256).toMatch(/^[a-f0-9]{64}$/);
+    expect(loadManifest(root).files['101:500:/:fuc.pdf']?.sha256).toMatch(/^[a-f0-9]{64}$/);
   });
 
-  it('keeps legacy files without a digest', async () => {
+  it('keeps files without a digest', async () => {
     await run();
-    const m = await loadManifest(root);
+    const m = loadManifest(root);
     const key = '101:500:/:fuc.pdf';
     const entry = m.files[key]!;
-    delete entry.sha256;
-    entry.timemodified = 1;
-    await writeFile(join(root, MANIFEST_FILE), JSON.stringify(m));
+    const db = openDatabase(databasePath(root));
+    try {
+      db.prepare('UPDATE materials SET sha256=NULL,downloaded_modified=1 WHERE file_key=?').run(
+        key,
+      );
+    } finally {
+      db.close();
+    }
     const result = await run();
     expect(result.conflitos[0]?.original).toBe(entry.localPath);
-    expect((await loadManifest(root)).files[key]?.localPath).not.toBe(entry.localPath);
+    expect(loadManifest(root).files[key]?.localPath).not.toBe(entry.localPath);
     expect(await exists(join(root, entry.localPath))).toBe(true);
   });
 
@@ -133,7 +150,7 @@ describe('syncCourses', () => {
     expect(
       await readFile(join(root, 'ARQCP/01 - Introdução/Slides/extra/aula02.pdf'), 'utf8'),
     ).toBe('aula02.pdf@1000');
-    expect(await exists(join(root, MANIFEST_FILE))).toBe(true);
+    expect(await exists(join(root, '.moodle-sync.json'))).toBe(false);
   });
 
   it('second run downloads nothing; a changed timemodified downloads only that file', async () => {
@@ -173,13 +190,13 @@ describe('syncCourses', () => {
     const s = await run();
     expect(s.removidos).toEqual(['ARQCP/00 - Geral/fuc.pdf']);
     expect(await exists(join(root, 'ARQCP/00 - Geral/fuc.pdf'))).toBe(true);
-    let m = await loadManifest(root);
+    let m = loadManifest(root);
     expect(m.files['101:500:/:fuc.pdf']!.status).toBe('removido_no_moodle');
 
     moodle.setCourse(101, arqcpSections());
     const back = await run();
     expect(back.removidos).toEqual([]);
-    m = await loadManifest(root);
+    m = loadManifest(root);
     expect(m.files['101:500:/:fuc.pdf']!.status).toBeUndefined();
   });
 
@@ -198,7 +215,7 @@ describe('syncCourses', () => {
     moodle.setCourse(101, sections);
     const s = await run({ dryRun: true });
     expect(s.removidos).toEqual(['ARQCP/00 - Geral/fuc.pdf']);
-    expect((await loadManifest(root)).files['101:500:/:fuc.pdf']!.status).toBeUndefined();
+    expect(loadManifest(root).files['101:500:/:fuc.pdf']!.status).toBeUndefined();
   });
 
   it('skips files above the size limit, by declared size or while streaming', async () => {
@@ -261,7 +278,7 @@ describe('syncCourses', () => {
     moodle.setCourse(101, [{ section: 1, name: 'Aulas', modules: [twin(32, 802), twin(31, 801)] }]);
     const second = await run();
     expect(second.novos).toEqual([]);
-    const m = await loadManifest(root);
+    const m = loadManifest(root);
     expect(m.files['101:802:/:Slides.pdf']!.localPath).toBe('ARQCP/01 - Aulas/Slides (m32).pdf');
   });
 
@@ -315,7 +332,7 @@ describe('syncCourses', () => {
     expect(s.erros).toEqual([]);
     expect(s.novos).toEqual(['ARQCP/01 - -..-..-evil/-/_/_/-..-passwd']);
     expect(await exists(join(root, 'ARQCP/01 - -..-..-evil/-/_/_/-..-passwd'))).toBe(true);
-    expect(await readdir(join(root, '..'))).toEqual(['MoodleISEP']);
+    expect(await readdir(join(root, '..'))).toEqual(['MoodleISEP', 'test.sqlite']);
   });
 
   it('records per-file errors, keeps going, and retries them next time', async () => {
@@ -359,9 +376,9 @@ describe('syncCourses', () => {
   it('stops on an invalid token but keeps the manifest consistent', async () => {
     moodle.invalidTokenOnDownload = true;
     await expect(run()).rejects.toBeInstanceOf(TokenInvalidError);
-    const m = await loadManifest(root);
+    const m = loadManifest(root);
     expect(Object.keys(m.files)).toEqual([]);
-    expect(await readdir(root)).toEqual([MANIFEST_FILE]);
+    expect(await readdir(root)).toEqual([]);
   });
 
   it('reports progress per course', async () => {

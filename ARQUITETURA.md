@@ -78,15 +78,15 @@ Estas funções são "puras" sempre que possível (recebem dados e devolvem dado
 ### `src/sync/`: sincronização de ficheiros
 
 - **`paths.ts`** limpa cada nome vindo do Moodle: tira `..`, separadores, caracteres de controlo e caracteres proibidos no macOS ou no Windows, evita nomes reservados do Windows (`CON`, `NUL`…) e limita o tamanho em bytes sem partir emojis. No fim, `safeJoin` confirma que o caminho final fica **dentro** da pasta de sincronização.
-- **`downloads.ts`** guarda o estado em `materials`. Sem SQLite, `manifest.ts` mantém o ficheiro `.moodle-sync.json`. A chave é `courseid:contextid:filepath:filename`, nunca o URL (que teria o token). Um ficheiro é descarregado se é novo, se o `timemodified` mudou ou se a cópia local desapareceu.
+- **`downloads.ts`** guarda o estado em `materials`. A chave é `courseid:contextid:filepath:filename`, nunca o URL (que teria o token). Um ficheiro é descarregado se é novo, se o `timemodified` mudou ou se a cópia local desapareceu.
 - **`downloader.ts`** descarrega em streaming para um ficheiro temporário na mesma pasta e só no fim faz `rename` (uma operação atómica). Aplica o limite de tamanho durante o stream e põe a data do ficheiro igual à do Moodle.
-- **`sync.ts`** orquestra tudo: para cada cadeira, lê os materiais (sem cache), decide o que descarregar, descarrega no máximo 2 de cada vez, marca o que desapareceu do Moodle e grava o manifest.
+- **`sync.ts`** orquestra tudo: para cada cadeira, lê os materiais (sem cache), decide o que descarregar, descarrega no máximo 2 de cada vez, marca o que desapareceu do Moodle e guarda o estado no SQLite.
 
 **Decisões importantes da sincronização:**
 
 - **Nunca apago nada.** Se um ficheiro desaparece do Moodle, fica marcado como `removido_no_moodle`. Perder materiais por um erro do professor seria pior do que ter ficheiros a mais.
-- **Escrita atómica.** Uma interrupção (falha de rede, Ctrl+C, fecho do portátil) nunca deixa ficheiros meio escritos, e o manifest é gravado no fim de cada cadeira. A sincronização seguinte continua de onde parou.
-- **Caminhos estáveis.** Se dois ficheiros têm o mesmo nome na mesma secção, o segundo fica `nome (m<id do módulo>).pdf`. O caminho é guardado no manifest e reutilizado, por isso não muda se o Moodle reordenar os módulos. As colisões contam maiúsculas e minúsculas como iguais, porque o macOS e o Windows também o fazem.
+- **Escrita atómica.** Uma interrupção (falha de rede, Ctrl+C, fecho do portátil) nunca deixa ficheiros meio escritos, e o estado é guardado no SQLite no fim de cada cadeira. A sincronização seguinte continua de onde parou.
+- **Caminhos estáveis.** Se dois ficheiros têm o mesmo nome na mesma secção, o segundo fica `nome (m<id do módulo>).pdf`. O caminho é guardado no SQLite e reutilizado, por isso não muda se o Moodle reordenar os módulos. As colisões contam maiúsculas e minúsculas como iguais, porque o macOS e o Windows também o fazem.
 
 ### `src/util/`: utilitários
 
@@ -94,7 +94,7 @@ Estas funções são "puras" sempre que possível (recebem dados e devolvem dado
 - **`logger.ts`** escreve só para `stderr`.
 - **`dates.ts`** formata datas em `Europe/Lisbon` e gera o texto "falta" ("hoje às 18:00", "amanhã às 23:59", "em 3 dias") contando dias de calendário em Lisboa, o que funciona bem na mudança da hora.
 - **`html.ts`** converte o HTML das mensagens dos fóruns em texto simples: tira scripts, estilos, comentários, imagens e links (fica só o texto visível), transforma listas em traços e descodifica entidades. O resultado nunca é mostrado como HTML, por isso não é um sanitizador para _renderizar_. Serve para o modelo receber só texto, sem markup que possa esconder instruções.
-- **`atomicWrite.ts`** grava ficheiros de texto (como o manifest) com ficheiro temporário + `rename`.
+- **`atomicWrite.ts`** gera nomes temporários para os downloads.
 
 ### `scripts/get-token.ts`: obter o token
 
@@ -130,7 +130,7 @@ Todas as respostas passam por uma verificação do formato `{exception, errorcod
 Porque são falhas temporárias que podem resolver-se sozinhas. Um erro do Moodle (token inválido, sem permissões) dá sempre o mesmo resultado, e repeti-lo só gasta pedidos. Uso espera exponencial (500 ms, depois 1 s) para não insistir num servidor que já está com dificuldades.
 
 **6. Como funciona a sincronização incremental e o que acontece se for interrompida?**
-Um manifest guarda, para cada ficheiro, o `timemodified`, o tamanho e o caminho local. Só descarrego o que é novo, o que mudou ou o que desapareceu do disco. Cada download vai para um ficheiro temporário e só é renomeado no fim, e o manifest é gravado de forma atómica no fim de cada cadeira. Por isso uma interrupção nunca deixa ficheiros meio escritos, e a sincronização seguinte continua de onde parou.
+O SQLite guarda, para cada ficheiro, o `timemodified`, o tamanho e o caminho local. Só descarrego o que é novo, o que mudou ou o que desapareceu do disco. Cada download vai para um ficheiro temporário e só é renomeado no fim, e o estado é guardado no SQLite de forma atómica no fim de cada cadeira. Por isso uma interrupção nunca deixa ficheiros meio escritos, e a sincronização seguinte continua de onde parou.
 
 **7. Os nomes vêm do Moodle. Que riscos é que isso traz e como os tratas?**
 Um nome como `../../.ssh/authorized_keys` poderia escrever fora da pasta (path traversal). Limpo cada segmento (separadores, `..`, caracteres de controlo, caracteres proibidos no Windows e macOS, nomes reservados, tamanho) e depois confirmo com `path.relative` que o caminho final fica dentro da pasta de destino. São duas camadas: se a primeira falhar, a segunda bloqueia. Há também o risco de _prompt injection_: os títulos são texto de terceiros, por isso as descrições das ferramentas dizem ao modelo para os tratar como dados, e não devolvo HTML nem URLs de download. Nos fóruns o risco é maior, porque qualquer aluno pode escrever: converto as mensagens para texto simples, corto as mais longas e há um teste com uma mensagem do tipo "ignore previous instructions" para garantir que chega ao modelo só como texto citado.
@@ -150,13 +150,19 @@ Pesquisa semântica (RAG) sobre a pasta sincronizada, para perguntas como "onde 
 
 O esquema em `src/database/schema.ts` cria uma base por servidor e aluno. O nome do ficheiro usa o domínio, a porta quando explícita e o identificador do Moodle. As credenciais ficam de fora. Para atualizar os dois diagramas, executar `npm run build` e `node scripts/diagram.mjs` com Node.js 24. O gerador lê as colunas, tipos, chaves e nulabilidade diretamente de uma base temporária em memória.
 
-- A tabela `activities` usa um identificador local e distingue atividades importadas por cadeira, tipo e identificador do Moodle. A sincronização de trabalhos e questionários continua independente. Cada nota referencia uma atividade através de `activity_id`. A cadeira é determinada pela atividade. Os itens sem trabalho ou questionário associado recebem uma atividade do tipo `manual`, identificada pelo ID do item de avaliação. O esquema também aceita exames, testes e apresentações, sem os importar automaticamente. Na primeira abertura, a migração de bases das versões 1 a 3 remove as colunas de favoritos e de cadeiras ignoradas. Nas versões 1 e 2, também migra as atividades e as notas na mesma transação.
-- O campo `file_key` identifica cada material pela mesma chave do manifesto de downloads. A primeira sincronização de ficheiros por cadeira importa o JSON anterior e preserva o original. Cada material tem uma cópia local associada a uma pasta. O catálogo pode atualizar `modified_at` sem alterar a versão descarregada (`downloaded_modified` em segundos Unix), a data do download, o caminho ou o SHA-256. A simulação abre a base apenas para leitura.
+- A tabela `activities` usa um identificador local e distingue atividades importadas por cadeira, tipo e identificador do Moodle. A sincronização de trabalhos e questionários continua independente. Cada nota referencia uma atividade através de `activity_id`. A cadeira é determinada pela atividade. Os itens sem trabalho ou questionário associado recebem uma atividade do tipo `manual`, identificada pelo ID do item de avaliação. O esquema também aceita exames, testes e apresentações, sem os importar automaticamente.
+- O campo `file_key` identifica cada material na base cifrada. Cada material tem uma cópia local associada a uma pasta. O catálogo pode atualizar `modified_at` sem alterar a versão descarregada (`downloaded_modified` em segundos Unix), a data do download, o caminho ou o SHA-256. A simulação abre a base apenas para leitura.
 - A escrita usa uma transação por categoria e cadeira. Só altera os campos recebidos quando há diferenças. O campo `removed_at` assinala ausências em respostas completas, sem apagar os dados. Numa consulta parcial, os campos indisponíveis de entregas e questionários conservam os últimos valores conhecidos.
 - `sync_status` mantém a última tentativa, o último sucesso, a duração em milissegundos e o número de alterações. Um índice parcial garante apenas um estado global por categoria. O modo automático verifica se passaram sete dias desde a última tentativa completa e repete as categorias em falta na próxima chamada. Cada fórum tem um limite de 1000 discussões por execução. Uma recolha truncada é parcial.
 - `preferences` e `notifications` ficam disponíveis para o agente. O MCP gera notificações locais durante a sincronização. O agendamento e o envio externo ficam para uma fase posterior.
 
-A versão 6 valida as datas de abertura e fecho e só permite contagens de tentativas nos questionários. Quando o Moodle fornece a última alteração do trabalho, a sincronização guarda-a em `activities.modified_at`. A chave única `event_key` impede notificações repetidas para o mesmo evento. As notificações já lidas usam a data da migração em `read_at`, pois a versão anterior guardava apenas o estado.
+O esquema valida as datas de abertura e fecho e só permite contagens de tentativas nos questionários. Quando o Moodle fornece a última alteração do trabalho, a sincronização guarda-a em `activities.modified_at`. A chave única `event_key` impede notificações repetidas para o mesmo evento.
+
+### Cifragem local
+
+O módulo `cipher.ts` usa SQLCipher através de `@signalapp/sqlcipher` (AGPL-3.0-only). O módulo `keyring.ts` guarda uma chave aleatória de 32 bytes no gestor de credenciais do sistema através de `@napi-rs/keyring`. A entrada é identificada pelo hash do caminho absoluto. A aplicação só gera uma chave quando cria uma base ou converte uma base em claro.
+
+O MCP recusa bases sem cifragem ou incompatíveis. A simulação não altera os dados. Os documentos descarregados e o token do Moodle ficam fora desta proteção.
 
 ### Vistas SQLite
 
@@ -171,7 +177,7 @@ A vista `removed_items` reúne os registos com `removed_at` preenchido em seis t
 
 ### Novidades e resumo académico
 
-A versão 7 do esquema mantém as nove tabelas e as cinco vistas. Os triggers em `src/database/triggers.ts` gravam as novidades na tabela `notifications`, na mesma transação que altera o registo. A primeira recolha com sucesso por cadeira e categoria estabelece a referência. As condições dos triggers comparam o estado anterior e o novo para evitar repetições. Cada ocorrência tem uma chave local distinta, incluindo quando um prazo volta a um valor anterior. A data `created_at` corresponde à deteção em UTC.
+O esquema mantém as nove tabelas e as cinco vistas. Os triggers em `src/database/triggers.ts` gravam as novidades na tabela `notifications`, na mesma transação que altera o registo. A primeira recolha com sucesso por cadeira e categoria estabelece a referência. As condições dos triggers comparam o estado anterior e o novo para evitar repetições. Cada ocorrência tem uma chave local distinta, incluindo quando um prazo volta a um valor anterior. A data `created_at` corresponde à deteção em UTC.
 
 - `activity_added`, `activity_removed`, `activity_restored` e `deadline_changed` acompanham trabalhos e questionários. O prazo efetivo dá prioridade à prorrogação.
 - `grade_published` e `grade_updated` indicam a publicação e a alteração de uma classificação visível.

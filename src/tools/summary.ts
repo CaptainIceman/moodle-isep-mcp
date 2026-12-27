@@ -1,5 +1,5 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import type { DatabaseSync } from 'node:sqlite';
+import type { DatabaseSync } from '../database/cipher.js';
 import { existsSync } from 'node:fs';
 import type { z } from 'zod';
 import { accountPath, openDatabase } from '../database/store.js';

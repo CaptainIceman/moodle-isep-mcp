@@ -1,4 +1,4 @@
-import type { DatabaseSync } from 'node:sqlite';
+import type { DatabaseSync } from './cipher.js';
 import { z } from 'zod';
 import { resolveCourse } from '../moodle/courses.js';
 import { toLisbonIso } from '../util/dates.js';
@@ -125,13 +125,13 @@ function readNews(
  ORDER BY n.id DESC LIMIT $limit`,
     )
     .all({
-      $course: course,
-      $type: filters.tipo ?? null,
-      $since: filters.dias ? new Date(+now - filters.dias * day).toISOString() : null,
-      $unread: Number(!!filters.apenas_nao_lidas),
-      $after: filters.depois_id ?? 0,
-      $before: filters.antes_id ?? null,
-      $limit: limit + 1,
+      course: course,
+      type: filters.tipo ?? null,
+      since: filters.dias ? new Date(+now - filters.dias * day).toISOString() : null,
+      unread: Number(!!filters.apenas_nao_lidas),
+      after: filters.depois_id ?? 0,
+      before: filters.antes_id ?? null,
+      limit: limit + 1,
     });
   const novidades = z.array(notification).parse(rows.slice(0, limit));
   return {
