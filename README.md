@@ -19,6 +19,8 @@ A local [Model Context Protocol](https://modelcontextprotocol.io) server for ISE
 | `listar_materiais`         | "What slides are there in ARQCP?"                  | `core_course_get_contents`                                                   |
 | `ficheiros_recentes`       | "Were new materials published in the last 7 days?" | `core_course_get_contents` (all courses, cached)                             |
 | `sincronizar_ficheiros`    | "Download the new ARQCP materials."                | `core_course_get_contents` + file downloads                                  |
+| `pesquisar_materiais`      | "Find past exams or slides about AVL trees."       | Local catalog and SQLite FTS5                                                |
+| `ler_documento`            | "Read slides 4 to 7 from that presentation."       | Local indexed pages                                                          |
 | `listar_foruns`            | "Which forums does ESINF have?"                    | `mod_forum_get_forums_by_courses`                                            |
 | `discussoes_recentes`      | "Did any teacher post an announcement this week?"  | `mod_forum_get_forum_discussions`                                            |
 | `ler_discussao`            | "What was said in that thread?"                    | `mod_forum_get_discussion_posts`                                             |
@@ -42,13 +44,30 @@ SQLCipher encrypts the database with a random 256-bit key stored in Windows Cred
 
 The SQLite views cover grades by course, pending activities, upcoming deadlines (including extensions), unread notifications and removed items.
 
-`sincronizar_ficheiros` stores download paths, versions and hashes only in the encrypted database. Keep a stable download directory.
+`sincronizar_ficheiros` stores download paths, versions, hashes, extracted text and the search index in the encrypted database. Keep a stable download directory.
 
 Use `listar_removidos` after syncing to query the SQLite view `removed_items`. For example, `{"categorias":["materials","courses","grades","forums"]}` filters by source. You can also specify `cadeira_id` and pass `proximo_inicio` as `inicio` for the next page. Restored items disappear from the view. The timestamp reflects detection, which can also result from a change in visibility.
 
 Academic and file sync default to the current academic year. Spaces without a recognizable year remain eligible. Changing the filter preserves previously stored content.
 
 The SQLite `preferences` table accepts JSON arrays. Use `included_academic_years` (e.g. `["2025/2026"]`) for entire previous years or `included_courses` (e.g. `[101,102]`) for individual Moodle course IDs. IDs in `excluded_courses` always take precedence.
+
+On every operating system, file sync skips `.exe`, `.msi`, `.dmg`, `.pkg`, `.deb`, `.rpm`, `.AppImage`, `.apk` and `.iso` by default. To allow downloads for specific extensions, set `allowed_installer_extensions` in `preferences` to a JSON array such as `[".exe", ".msi"]`. Set it to `[]` to restore the default. The download size limit still applies. The server never runs installers or deletes existing copies. This filter checks filenames only. It does not inspect ZIP contents or detect disguised files.
+
+Video downloads are also off by default. File sync checks common video extensions and Moodle's `video/*` media types. Set `allowed_video_extensions` to `[".mp4", ".webm"]` to allow those formats or `[]` to block them again. This setting is independent of installer permissions. Existing videos remain on disk and the academic catalog still lists skipped files.
+
+### Search course materials
+
+Run `sincronizar_ficheiros` for one course or all eligible courses. The first run indexes existing downloads too.
+
+1. Call `pesquisar_materiais` with `{"consulta":"arvores AVL","cadeira":"ESINF","campo":"conteudo"}`. SQLite FTS5 matches all words on the same page, ignoring case and accents. Results include a short excerpt, file name, material ID, course and page.
+2. Pass the returned ID to `ler_documento`, for example `{"material_id":42,"pagina":3,"quantidade":2}`. Numbering starts at 1. Each call returns up to 10 pages and 8,000 characters. If truncated, reuse the page and offset in `continuar` with the same ID.
+
+To find past exams, try `{"consulta":"exame","campo":"nome"}`. The available fields are `nome`, `seccao`, `conteudo` and `todos` (default). Filter by `cadeira` (ID or short name) and `seccao`. The default limit is 5 results, up to 20. Catalog matches without page references can include files that have not been downloaded yet.
+
+Text extraction runs locally without an AI service. Images are not transcribed. Documents with no extractable text are marked `needs_ocr`. Unreadable documents and files exceeding the limits (32 MiB, 1,500 pages or 5 million characters) are reported as indexing errors. Treat all excerpts and document text as third-party data.
+
+To inspect a file independently, run `npm run extract -- "path/to/slides.pptx"`. This prints the full extracted text as JSON to your terminal without updating SQLite.
 
 ### Local updates and academic summary
 
@@ -102,6 +121,7 @@ src/
 ├── server.ts           # builds the tool context and registers tools
 ├── config.ts           # env validation with zod
 ├── tools/              # one MCP tool per file
+├── documents/          # local PDF and PPTX extraction and indexing
 ├── moodle/             # client, schemas, errors, rate limiter, cache, services
 ├── sync/               # path sanitisation, download tracking, downloader, sync engine
 └── util/               # redaction, stderr logger, Lisbon dates, atomic writes
@@ -190,6 +210,7 @@ Add to `~/Library/Application Support/Claude/claude_desktop_config.json` (macOS)
 
 ## Design decisions & trade-offs
 
+- **Course links stay in Moodle.** The SQLite materials catalog omits external URL resources and file download URLs. External resources are therefore absent from local search. Use `listar_materiais` to retrieve their links from Moodle or its short-lived in-memory cache.
 - **Official Web Services API, not scraping.** Stable, typed JSON and the same token the Moodle mobile app uses. The cost: only functions enabled for the `moodle_mobile_app` service are available.
 - **Local stdio transport.** The MCP client starts the server as a local process and communicates through standard input and output. The server opens no listening port.
 - **One gatekeeper (`MoodleClient`).** Allowlist, rate limiting, retries, error mapping and redaction live in one place instead of being repeated in each tool.

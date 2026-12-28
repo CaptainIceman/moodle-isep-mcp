@@ -14,6 +14,7 @@ export interface FakeFile {
   name: string;
   modified: number;
   size?: number;
+  mimetype?: string;
   /** Override the served body (e.g. a different size than declared). */
   body?: string;
   /** Serve this HTTP status instead of the file. */
@@ -71,7 +72,7 @@ export class FakeMoodle {
               filesize: f.size ?? bodyOf(f).length,
               fileurl: fileUrl(f),
               timemodified: f.modified,
-              mimetype: 'application/pdf',
+              mimetype: f.mimetype ?? 'application/pdf',
             })),
       })),
     }));

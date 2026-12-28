@@ -1,5 +1,11 @@
+import { indexCourse } from '../documents/indexing.js';
 import { courseFilter } from '../database/store.js';
-import { downloadDatabase, readDownloads, saveDownloads } from '../database/downloads.js';
+import {
+  allowedExtensions,
+  downloadDatabase,
+  readDownloads,
+  saveDownloads,
+} from '../database/downloads.js';
 import { mkdir, lstat, readdir, rename, rmdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -35,6 +41,9 @@ import {
 } from './paths.js';
 
 export const MAX_CONCURRENT_DOWNLOADS = 2;
+const installerSuffix = /\.(exe|msi|dmg|pkg|deb|rpm|appimage|apk|iso)[.\s]*$/i;
+const videoSuffix =
+  /\.(mp4|m4v|mov|avi|mkv|webm|wmv|mpg|mpeg|flv|ogv|3gp|3g2|mts|m2ts|vob|asf|f4v)[.\s]*$/i;
 
 export interface SyncOptions {
   databasePath: string;
@@ -48,6 +57,7 @@ export interface SyncOptions {
 }
 
 export interface SyncSummary {
+  indexacao?: { indexed: number; needs_ocr: number; error: number };
   pasta: string;
   dry_run: boolean;
   cadeiras: number;
@@ -141,6 +151,10 @@ async function syncLocked(client: MoodleClient, courses: CourseSummary[], opts: 
     courses = courses.filter(courseFilter(db, now()));
     summary.cadeiras = courses.length;
     const manifest = db ? readDownloads(db, opts.root) : emptyManifest();
+    const allowed = {
+      installers: allowedExtensions(db, 'allowed_installer_extensions'),
+      videos: allowedExtensions(db, 'allowed_video_extensions'),
+    };
     const persist = (course: CourseSummary) => {
       if (!opts.dryRun && db) saveDownloads(db, opts.root, course, manifest, now().toISOString());
     };
@@ -148,7 +162,7 @@ async function syncLocked(client: MoodleClient, courses: CourseSummary[], opts: 
       await opts.onProgress?.(index, courses.length, `A sincronizar ${course.shortname}`);
       const courseDir = folders.get(course.id) ?? courseFolderName(course.shortname);
       try {
-        await syncOne(client, course, courseDir, manifest, summary, opts, now);
+        await syncOne(client, course, courseDir, manifest, summary, opts, now, allowed);
       } catch (e) {
         if (e instanceof TokenInvalidError) {
           persist(course);
@@ -159,6 +173,13 @@ async function syncLocked(client: MoodleClient, courses: CourseSummary[], opts: 
         continue;
       }
       persist(course);
+      if (db && !opts.dryRun) {
+        const counts = await indexCourse(db, opts.root, course.id);
+        const total = (summary.indexacao ??= { indexed: 0, needs_ocr: 0, error: 0 });
+        total.indexed += counts.indexed;
+        total.needs_ocr += counts.needs_ocr;
+        total.error += counts.error;
+      }
     }
     await opts.onProgress?.(courses.length, courses.length, 'Concluído');
     return summary;
@@ -175,6 +196,7 @@ async function syncOne(
   summary: SyncSummary,
   opts: SyncOptions,
   now: () => Date,
+  allowed: { installers: ReadonlySet<string>; videos: ReadonlySet<string> },
 ): Promise<void> {
   // Fresh data on purpose: the sync never uses the cache.
   const sections = await fetchMaterials(client, course.id);
@@ -220,6 +242,7 @@ async function syncOne(
   }
   const seen = new Set<string>();
   const planned: PlannedFile[] = [];
+  const sectionNames = new Map<string, string>();
   const fresh: {
     key: string;
     segments: string[];
@@ -237,6 +260,7 @@ async function syncOne(
         const key = manifestKey(course.id, contextid, file.caminho, file.nome);
         if (seen.has(key)) continue;
         seen.add(key);
+        sectionNames.set(key, section.nome);
         const segments = [
           courseDir,
           sectionDir,
@@ -245,6 +269,27 @@ async function syncOne(
           sanitizeSegment(file.nome, 'ficheiro'),
         ];
         const existing = manifest.files[key];
+        const path = existing?.localPath ?? segments.join('/');
+        const names = [file.nome, path];
+        const installer = names
+          .map((name) => installerSuffix.exec(name)?.[1]?.toLowerCase())
+          .find((ext) => ext && !allowed.installers.has(ext));
+        const video = names
+          .map((name) => videoSuffix.exec(name)?.[1]?.toLowerCase())
+          .find((ext) => ext && !allowed.videos.has(ext));
+        const videoType =
+          file.mimetype?.toLowerCase().startsWith('video/') &&
+          !allowed.videos.has(/\.([a-z0-9]+)[.\s]*$/i.exec(file.nome)?.[1]?.toLowerCase() ?? '');
+        if (installer || video || videoType) {
+          if (existing && !opts.dryRun) delete existing.status;
+          summary.ignorados.push({
+            ficheiro: path,
+            motivo: installer
+              ? `.${installer} bloqueado por defeito (allowed_installer_extensions)`
+              : 'Vídeo bloqueado por defeito (allowed_video_extensions)',
+          });
+          continue;
+        }
         if (existing) {
           planned.push({
             key,
@@ -276,6 +321,7 @@ async function syncOne(
   // Decide what to download.
   for (const p of planned) {
     const entry = manifest.files[p.key];
+    if (entry) entry.section = sectionNames.get(p.key);
     const exists = entry ? await isFile(safeJoin(opts.root, ...toSegments(p.localPath))) : false;
     p.action = decide(entry, p.file.timemodified, exists);
     if (p.action && p.file.tamanho > opts.maxFileBytes) {
@@ -348,6 +394,7 @@ async function syncOne(
         courseid: course.id,
 
         filename: p.file.nome,
+        section: sectionNames.get(p.key),
         timemodified: p.file.timemodified,
         sha256,
         filesize: bytes,

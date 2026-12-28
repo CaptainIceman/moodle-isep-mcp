@@ -6,7 +6,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { DatabaseSync } from './cipher.js';
 import { redact } from '../util/redact.js';
-import { schema } from './schema.js';
+import { documentSchema, schema, searchSchema } from './schema.js';
 
 export const sources = [
   'courses',
@@ -39,7 +39,12 @@ export function openDatabase(path: string) {
     const app = db.prepare('PRAGMA application_id').get()?.application_id;
     if (version === 0 && app === 0 && !db.prepare('SELECT 1 FROM sqlite_schema LIMIT 1').get())
       db.exec(schema);
-    else if (version !== 7 || app !== 1296257106) throw new Error('Base de dados incompatível.');
+    else {
+      if (app !== 1296257106 || ![7, 8, 9].includes(Number(version)))
+        throw new Error('Base de dados incompatível.');
+      if (version === 7) db.exec(documentSchema);
+      if (version === 7 || version === 8) db.exec(searchSchema);
+    }
     db.exec('COMMIT');
     return db;
   } catch (error) {

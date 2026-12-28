@@ -219,6 +219,14 @@ describe('syncCourses', () => {
   });
 
   it('skips files above the size limit, by declared size or while streaming', async () => {
+    const db = openDatabase(databasePath(root));
+    try {
+      db.prepare("INSERT INTO preferences(key,value) VALUES('allowed_video_extensions',?)").run(
+        '[".mp4"]',
+      );
+    } finally {
+      db.close();
+    }
     moodle.setCourse(101, [
       {
         section: 1,

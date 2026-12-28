@@ -1,3 +1,4 @@
+import { registerDocuments } from './documents.js';
 import { registerSummary } from './summary.js';
 import { existsSync } from 'node:fs';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -15,6 +16,7 @@ const input = {
 export function registerDatabase(server: McpServer, ctx: ToolContext) {
   if (process.env.MOODLE_SQLITE_PATH === 'off') return;
   registerSummary(server, ctx);
+  registerDocuments(server, ctx);
   const source = z.enum(['courses', 'activities', 'grades', 'materials', 'forums', 'discussions']);
   const filters = {
     categorias: z.array(source).min(1).max(6).optional(),

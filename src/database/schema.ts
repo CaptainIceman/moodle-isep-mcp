@@ -1,4 +1,35 @@
 import { notificationTriggers } from './triggers.js';
+export const documentSchema = `
+ALTER TABLE materials ADD COLUMN indexed_at TEXT;
+ALTER TABLE materials ADD COLUMN indexed_hash TEXT;
+ALTER TABLE materials ADD COLUMN index_status TEXT NOT NULL DEFAULT 'pending'
+ CHECK(index_status IN ('pending','indexed','error','needs_ocr'));
+CREATE TABLE document_pages (
+ id INTEGER PRIMARY KEY,
+ material_id INTEGER NOT NULL REFERENCES materials(id) ON DELETE CASCADE,
+ page_number INTEGER NOT NULL CHECK(page_number>0),
+ content TEXT NOT NULL,
+ UNIQUE(material_id,page_number)
+) STRICT;
+PRAGMA user_version=8;
+`;
+export const searchSchema = `
+CREATE VIRTUAL TABLE page_search USING fts5(
+ content, content='document_pages', content_rowid='id', tokenize='unicode61 remove_diacritics 2'
+);
+CREATE TRIGGER page_insert AFTER INSERT ON document_pages BEGIN
+ INSERT INTO page_search(rowid,content) VALUES(new.id,new.content);
+END;
+CREATE TRIGGER page_delete AFTER DELETE ON document_pages BEGIN
+ INSERT INTO page_search(page_search,rowid,content) VALUES('delete',old.id,old.content);
+END;
+CREATE TRIGGER page_update AFTER UPDATE ON document_pages BEGIN
+ INSERT INTO page_search(page_search,rowid,content) VALUES('delete',old.id,old.content);
+ INSERT INTO page_search(rowid,content) VALUES(new.id,new.content);
+END;
+INSERT INTO page_search(page_search) VALUES('rebuild');
+PRAGMA user_version=9;
+`;
 export const schema = `
 CREATE TABLE courses (
  id INTEGER PRIMARY KEY,
@@ -174,5 +205,6 @@ CREATE VIEW course_grades AS
 
 ${notificationTriggers}
 PRAGMA application_id=1296257106;
-PRAGMA user_version=7;
+${documentSchema}
+${searchSchema}
 `;

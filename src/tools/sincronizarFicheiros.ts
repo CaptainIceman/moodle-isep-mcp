@@ -26,6 +26,7 @@ export const sincronizarInput = {
 };
 
 export const sincronizarOutput = {
+  indexacao: z.object({ indexed: z.number(), needs_ocr: z.number(), error: z.number() }).optional(),
   pasta: z.string(),
   dry_run: z.boolean(),
   cadeiras: z.number(),
@@ -71,6 +72,11 @@ export function summaryText(s: SyncSummary): string {
   return [
     head,
     counts,
+    ...(s.indexacao
+      ? [
+          `Documentos indexados: ${s.indexacao.indexed}. Sem texto: ${s.indexacao.needs_ocr}. Falhas de indexação: ${s.indexacao.error}.`,
+        ]
+      : []),
     ...section(s.dry_run ? 'Seriam descarregados (novos)' : 'Novos', s.novos),
     ...section(s.dry_run ? 'Seriam atualizados' : 'Atualizados', s.atualizados),
     ...section(
@@ -93,6 +99,7 @@ function toOutput(s: SyncSummary) {
   const cap = <T>(xs: T[]): T[] => xs.slice(0, MAX_LIST);
   return {
     pasta: s.pasta,
+    indexacao: s.indexacao,
     dry_run: s.dry_run,
     cadeiras: s.cadeiras,
     totais: {
@@ -163,7 +170,8 @@ export function registerSincronizarFicheiros(server: McpServer, ctx: ToolContext
         'Descarrega para a pasta local os materiais (recursos e pastas) das cadeiras, só o que é novo ou mudou. ' +
         'Não escreve nada no Moodle e nunca apaga ficheiros locais. Sem cadeira, sincroniza todas (pode demorar). ' +
         'Usa quando a utilizadora pede para descarregar ou atualizar os materiais. ' +
-        'Usa dry_run: true para mostrar o que seria descarregado sem descarregar.',
+        'Indexa o texto de PDFs e PowerPoints (.pptx) para pesquisar_materiais. ' +
+        'Usa dry_run: true para simular sem descarregar nem indexar.',
       inputSchema: sincronizarInput,
       outputSchema: sincronizarOutput,
       annotations: {

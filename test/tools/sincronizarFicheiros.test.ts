@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sincronizarFicheiros, summaryText } from '../../src/tools/sincronizarFicheiros.js';
 import { FakeMoodle } from '../helpers/fakeMoodle.js';
+import { pdf } from '../helpers/pdf.js';
 import { connect, testConfig, textOf } from '../helpers/mcp.js';
 
 const exists = (p: string) =>
@@ -56,6 +57,122 @@ describe('sincronizar_ficheiros (via MCP)', () => {
 
   const start = () =>
     connect(moodle.fetch().fetch, { config: { ...testConfig, downloadDir: root } });
+
+  it('indexes distinct files once, finds the right page and drops stale matches', async () => {
+    const files = moodle.courses.get(101)![0]!.modules[0]!.files!;
+    const first = files[0]!;
+    first.body = pdf('Arvores AVL').toString();
+    files.push({ ...first, name: 'Exame.pdf' });
+    const { client } = await start();
+    const call = (name: string, args: Record<string, unknown>) =>
+      client.callTool({ name, arguments: args });
+    const sync = () => call('sincronizar_ficheiros', { cadeira: 'arqcp' });
+    const find = () =>
+      call('pesquisar_materiais', {
+        consulta: 'árvores AVL',
+        seccao: 'introducao',
+        cadeira: 'ARQCP',
+      });
+    expect((await sync()).structuredContent).toMatchObject({ indexacao: { indexed: 2 } });
+    expect((await sync()).structuredContent).toMatchObject({ indexacao: { indexed: 0 } });
+    const { resultados: results } = (await find()).structuredContent as {
+      resultados: { material_id: number; pagina: number; nome: string }[];
+    };
+    expect(results).toHaveLength(2);
+    const id = results.find((r) => r.nome === 'aula01.pdf')!.material_id;
+    expect(results[0]!.pagina).toBe(2);
+    const read = () => call('ler_documento', { material_id: id, pagina: 2 });
+    expect(textOf(await read())).toContain('Arvores AVL');
+    expect(
+      (await call('pesquisar_materiais', { consulta: 'exame', campo: 'nome' })).structuredContent,
+    ).toMatchObject({ resultados: [{ nome: 'Exame.pdf' }] });
+    first.modified++;
+    first.body = pdf('Grafos').toString();
+    files.pop();
+    expect((await sync()).structuredContent).toMatchObject({ indexacao: { indexed: 1 } });
+    expect((await find()).structuredContent).toEqual({ resultados: [] });
+    expect(textOf(await read())).toContain('Grafos');
+    files.pop();
+    await sync();
+    expect((await read()).isError).toBe(true);
+  });
+  it('skips installers unless their extension is explicitly allowed, including dry runs', async () => {
+    const files = moodle.courses.get(101)![0]!.modules[0]!.files!;
+    const extensions = ['EXE', 'msi', 'dmg', 'pkg', 'deb', 'rpm', 'AppImage', 'apk', 'iso', 'zip'];
+    files.splice(
+      0,
+      1,
+      ...extensions.map((ext) => ({ ctx: 500, path: '/', name: 'setup.' + ext, modified: 1 })),
+    );
+    const { client, ctx } = await start();
+    const sync = async (dry_run = false) =>
+      (
+        await client.callTool({
+          name: 'sincronizar_ficheiros',
+          arguments: { cadeira: 'arqcp', dry_run },
+        })
+      ).structuredContent;
+    expect(await sync(true)).toMatchObject({ totais: { novos: 1, ignorados: 9 } });
+    expect(await sync()).toMatchObject({ totais: { novos: 1, ignorados: 9 } });
+    expect(moodle.downloads).toHaveLength(1);
+    const path = accountPath(ctx.config.moodleUrl, (await ctx.courses.siteInfo()).userid);
+    function set(value: string) {
+      const db = openDatabase(path);
+      try {
+        db.prepare(
+          "INSERT OR REPLACE INTO preferences(key,value) VALUES('allowed_installer_extensions',?)",
+        ).run(value);
+      } finally {
+        db.close();
+      }
+    }
+    set('[".exe"]');
+    expect(await sync(true)).toMatchObject({ totais: { novos: 1, ignorados: 8 } });
+    expect(await sync()).toMatchObject({ totais: { novos: 1, ignorados: 8 } });
+    set('[]');
+    files[0]!.modified++;
+    expect(await sync()).toMatchObject({ totais: { atualizados: 0, ignorados: 9, removidos: 0 } });
+    expect(moodle.downloads).toHaveLength(2);
+    expect(await readFile(join(root, 'ARQCP/01 - Introdução/setup.EXE'), 'utf8')).toBe(
+      'setup.EXE@1',
+    );
+  });
+
+  it('filters videos by extension and media type with independent opt-ins', async () => {
+    const files = moodle.courses.get(101)![0]!.modules[0]!.files!;
+    for (const name of ['lecture.MP4', 'clip.webm', 'setup.exe', 'lecture.bin']) {
+      files.push({
+        ctx: 500,
+        path: '/',
+        name,
+        modified: 1,
+        mimetype: name.endsWith('.bin') ? 'video/mp4' : undefined,
+      });
+    }
+    const { client, ctx } = await start();
+    const sync = async (dry_run = false) =>
+      (
+        await client.callTool({
+          name: 'sincronizar_ficheiros',
+          arguments: { cadeira: 'arqcp', dry_run },
+        })
+      ).structuredContent;
+    expect(await sync(true)).toMatchObject({ totais: { novos: 1, ignorados: 4 } });
+    expect(await sync()).toMatchObject({ totais: { novos: 1, ignorados: 4 } });
+    const db = openDatabase(
+      accountPath(ctx.config.moodleUrl, (await ctx.courses.siteInfo()).userid),
+    );
+    try {
+      db.prepare("INSERT INTO preferences(key,value) VALUES('allowed_video_extensions',?)").run(
+        '[".mp4",".exe"]',
+      );
+    } finally {
+      db.close();
+    }
+    expect(await sync()).toMatchObject({ totais: { novos: 1, ignorados: 3 } });
+    expect(await exists(join(root, 'ARQCP/01 - Introdução/lecture.MP4'))).toBe(true);
+    expect(moodle.downloads).toHaveLength(2);
+  });
 
   it('is declared as non-destructive and idempotent', async () => {
     const { client } = await start();

@@ -10,13 +10,18 @@ const coords = {
   activities: [490, 135],
   courses: [940, 412],
   materials: [1390, 115],
-  notifications: [1390, 580],
-  sync_status: [1390, 910],
+  document_pages: [940, 115],
+  notifications: [1390, 655],
+  sync_status: [1390, 980],
   forums: [940, 848],
   discussions: [490, 805],
   preferences: [40, 775],
 };
 const routes = {
+  'document_pages.materials': [
+    [1270, 184],
+    [1390, 184],
+  ],
   'grades.activities': [
     [370, 333],
     [490, 333],
@@ -32,14 +37,14 @@ const routes = {
     [1270, 465],
   ],
   'notifications.courses': [
-    [1390, 655],
-    [1300, 655],
+    [1390, 724],
+    [1300, 724],
     [1300, 565],
     [1270, 565],
   ],
   'sync_status.courses': [
-    [1390, 940],
-    [1345, 940],
+    [1390, 1049],
+    [1345, 1049],
     [1345, 601],
     [1270, 601],
   ],
@@ -67,7 +72,9 @@ function marker([x, y], [a, b], kind) {
   return `<g transform="translate(${x} ${y}) rotate(${angle})" stroke="#38556b" stroke-width="2" fill="#f7f8fa">${kind === 'many' ? '<path fill="none" d="M0 -9 L15 0 L0 9"/>' : '<path d="M8 -9 V9"/>'}${kind === 'one' ? '<path d="M17 -9 V9"/>' : '<circle cx="23" cy="0" r="6"/>'}</g>`;
 }
 const tables = db
-  .prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%'")
+  .prepare(
+    "SELECT name FROM pragma_table_list WHERE schema='main' AND type='table' AND name NOT LIKE 'sqlite_%'",
+  )
   .all();
 assert.deepEqual(tables.map((t) => t.name).sort(), Object.keys(coords).sort());
 const boxes = [];
@@ -131,7 +138,10 @@ for (const [i, [kind, label]] of [
     `<text x="125" y="${y + 5}" class="small">${label}</text>`,
   );
 }
-svg.push(`<text x="40" y="1270" class="head">Activity types</text>
+svg.push(`<text x="940" y="305" class="head">Document pages</text>
+<text x="940" y="333" class="small">Each PDF page or slide is numbered from 1.</text>
+<text x="940" y="357" class="small">Page numbers are unique within each file.</text>
+<text x="40" y="1270" class="head">Activity types</text>
 <text x="40" y="1306" class="small">assignment · quiz · exam · test · presentation · manual</text>
 <text x="40" y="1336" class="small">Together, course_id, type and moodle_id identify an imported activity.</text>
 <text x="940" y="1260" class="head">Integrity constraints</text>

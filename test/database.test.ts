@@ -76,6 +76,36 @@ describe('relational database', () => {
     db.close();
     rmSync(dir, { recursive: true, force: true });
   });
+  it('upgrades existing materials and enforces page numbering per file', () => {
+    const path = join(dir, 'old.sqlite');
+    const old = openDatabase(path);
+    old.exec(`DROP TABLE page_search;
+      DROP TABLE document_pages;
+      ALTER TABLE materials DROP COLUMN index_status;
+      ALTER TABLE materials DROP COLUMN indexed_hash;
+      ALTER TABLE materials DROP COLUMN indexed_at;
+      PRAGMA user_version=7;
+      INSERT INTO courses(id,fullname,shortname) VALUES(1,'Course','C');
+      INSERT INTO materials(id,course_id,file_key,name) VALUES(1,1,'key','a.pdf');`);
+    old.close();
+    const upgraded = openDatabase(path);
+    try {
+      expect(upgraded.prepare('SELECT name,index_status FROM materials').get()).toEqual({
+        name: 'a.pdf',
+        index_status: 'pending',
+      });
+      const add = upgraded.prepare(
+        'INSERT INTO document_pages(material_id,page_number,content) VALUES(1,?,?)',
+      );
+      add.run(1, 'Slide');
+      expect(() => add.run(1, 'Duplicate')).toThrow();
+      expect(() => add.run(0, 'Invalid')).toThrow();
+      upgraded.exec('DELETE FROM materials');
+      expect(upgraded.prepare('SELECT * FROM document_pages').all()).toEqual([]);
+    } finally {
+      upgraded.close();
+    }
+  });
   it('filters active deadlines, honours extensions and enforces activity rules', () => {
     db.exec(`INSERT INTO courses(id,fullname,shortname) VALUES(1,'Course','C');
  INSERT INTO activities(id,course_id,type,moodle_id,name,status,due_date,extension_date) VALUES
@@ -116,9 +146,11 @@ describe('relational database', () => {
   it('enforces nine tables, mandatory activity references and unique Moodle activities', () => {
     expect(
       db
-        .prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%'")
+        .prepare(
+          "SELECT name FROM pragma_table_list WHERE schema='main' AND type='table' AND name NOT LIKE 'sqlite_%'",
+        )
         .all(),
-    ).toHaveLength(9);
+    ).toHaveLength(10);
     db.exec(
       "INSERT INTO courses(id,fullname,shortname) VALUES(1,'A','a'),(2,'B','b'); INSERT INTO activities(id,course_id,type,moodle_id,name) VALUES(3,1,'quiz',1,'Q'),(4,1,'assignment',1,'A')",
     );

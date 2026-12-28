@@ -7,6 +7,7 @@ import { z } from 'zod';
 export const DownloadEntry = z.object({
   courseid: z.number().int(),
   filename: z.string(),
+  section: z.string().optional(),
   timemodified: z.number().int(),
   sha256: z
     .string()
